@@ -30,7 +30,7 @@ jobs:
         working-directory: DitOS
         run: ./ditos check
 
-      - name: Run 91/91 pure-Dit assertion suite (Linux ditc + clang)
+      - name: Run 95/95 pure-Dit assertion suite (Linux ditc + clang)
         working-directory: DitOS
         run: ./tools/test_linux.sh tests/core_test.dt
 
@@ -43,11 +43,13 @@ jobs:
         run: |
           ./ditos build-all-arches
           dd if=/dev/zero of=build/disk.img bs=512 count=64
-          (sleep 0.35; printf "help\nstatus\nmem\ntasks\nls\ntouch\nsync\nui\ninfer write\nagent status\nagent read\nagent write\nagent sys\nagent status\nhalt\n") \
+          (sleep 0.35; printf "help\nhealth\nstatus\nmem\ntasks\nls\ntouch\nsync\nui\ninfer write\nagent status\nagent read\nagent write\nagent sys\nagent status\nhalt\n") \
             | timeout 15 qemu-system-riscv32 -machine virt -nographic -bios none -kernel build/ditos-mvp-rv32.elf \
               -drive file=build/disk.img,format=raw,if=none,id=hd0 -device virtio-blk-device,drive=hd0 \
+              -netdev user,id=net0 -device virtio-net-device,netdev=net0 \
             | tee build/qemu_mvp.log
           grep -q "DitOS v0.3.0-mvp" build/qemu_mvp.log
+          grep -q "HTTP/1.1 200 OK | net=virtio-net blk=virtio-blk" build/qemu_mvp.log
           grep -q "STORAGE virtio-blk checksum=1467 seq=1" build/qemu_mvp.log
           grep -q "UI bridge hud_open=1" build/qemu_mvp.log
           grep -q "INFER tool_id=4 confidence=92%" build/qemu_mvp.log

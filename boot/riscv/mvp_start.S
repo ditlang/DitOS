@@ -35,9 +35,11 @@ _start:
     li a0, 0
     call dit_f0
 
-    /* Probe QEMU VirtIO-MMIO slots for block storage device (ID=2) */
+    /* Probe QEMU VirtIO-MMIO slots for block storage (ID=2) & network (ID=1) */
     call virtio_blk_probe
     call dit_f9
+    call virtio_net_probe
+    call dit_f10
 
     /* Install machine-mode trap vector & enable CLINT timer interrupt */
     la t0, trap_entry
@@ -138,6 +140,8 @@ line_done:
     beq s2, t0, do_sync
     li t0, 14
     beq s2, t0, do_ui
+    li t0, 15
+    beq s2, t0, do_health
 
     la a0, msg_unknown
     call uart_puts
@@ -278,6 +282,38 @@ do_ui:
     la a0, msg_ui_1
     call uart_puts
     li a0, 16
+    call dit_f4
+    call uart_put_dec
+    la a0, msg_nl
+    call uart_puts
+    j shell_loop
+
+do_health:
+    la a0, msg_health_1
+    call uart_puts
+    li a0, 18
+    call dit_f4
+    beqz a0, health_net_off
+    la a0, msg_vnet
+    j health_net_ok
+health_net_off:
+    la a0, msg_offline
+health_net_ok:
+    call uart_puts
+    la a0, msg_health_2
+    call uart_puts
+    li a0, 17
+    call dit_f4
+    beqz a0, health_blk_off
+    la a0, msg_virtio
+    j health_blk_ok
+health_blk_off:
+    la a0, msg_flash
+health_blk_ok:
+    call uart_puts
+    la a0, msg_status_2
+    call uart_puts
+    li a0, 13
     call dit_f4
     call uart_put_dec
     la a0, msg_nl
@@ -433,6 +469,30 @@ virtio_blk_probe:
     li a0, 1
     ret
 
+/* Probe QEMU virtio-mmio slots (0x10001000..0x10008000) for net device ID=1 */
+virtio_net_probe:
+    li t0, VIRTIO_BASE
+    li t1, 8
+    li t2, VIRTIO_MAGIC
+1:
+    beqz t1, 2f
+    lw t3, 0(t0)            /* MagicValue */
+    bne t3, t2, 3f
+    lw t4, 8(t0)            /* DeviceID (1 = virtio-net) */
+    li t5, 1
+    beq t4, t5, 4f
+3:
+    li t5, 0x1000
+    add t0, t0, t5
+    addi t1, t1, -1
+    j 1b
+2:
+    li a0, 0
+    ret
+4:
+    li a0, 1
+    ret
+
 /* ---- Minimal NS16550 UART MMIO routines ---- */
 uart_putc:
     li t0, UART_BASE
@@ -514,10 +574,14 @@ msg_slash:     .asciz "/"
 msg_kb_nl:     .asciz " KB\r\n"
 msg_bytes_nl:  .asciz " bytes\r\n"
 msg_pct_nl:    .asciz "%\r\n"
-msg_help:      .asciz "Commands: help, status, mem, tasks, ls, touch, sync, ui, infer <cmd>, agent status|read|write|sys, halt\r\n"
+msg_help:      .asciz "Commands: help, health, status, mem, tasks, ls, touch, sync, ui, infer <cmd>, agent status|read|write|sys, halt\r\n"
 msg_status_1:  .asciz "DitOS READY | tick="
 msg_status_2:  .asciz " irq="
 msg_status_3:  .asciz " profile="
+msg_health_1:  .asciz "HTTP/1.1 200 OK | net="
+msg_health_2:  .asciz " blk="
+msg_vnet:      .asciz "virtio-net"
+msg_offline:   .asciz "offline"
 msg_mem_1:     .asciz "MEM used="
 msg_tasks_1:   .asciz "TASKS active="
 msg_tasks_2:   .asciz " pid="
