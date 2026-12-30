@@ -7,7 +7,7 @@ OUT_DIR="$ROOT/build/profiles"
 mkdir -p "$OUT_DIR"
 
 if [[ $# -lt 1 ]]; then
-  echo "usage: $0 <iot|server|mobile|desktop|custom> [arch] [--features f1,f2,...]" >&2
+  echo "usage: $0 <all|iot|server|mobile|desktop|custom> [arch] [--features f1,f2,...] [--slots N]" >&2
   exit 2
 fi
 

@@ -53,16 +53,22 @@ case "$cmd" in
   profiles)
     cat <<'EOF'
 Available DitOS profiles (profiles/*.conf):
-  iot     -> core,sched,mem,hal,arch,cap,blk (default: rv32imc)
-  server  -> core,sched,mem,hal,arch,ipc,cap,vfs,blk (default: x86_64)
-  mobile  -> core,sched,mem,hal,arch,ipc,cap,vfs,blk,shell,ui,agent,agent_proto,agent_dispatch (default: aarch64)
-  desktop -> all 15 modules incl. on-device agent_infer (default: x86_64)
+  all     -> ALL 31 pure-Dit modules built in together (default: x86_64)
+  iot     -> core,sched,mem,hal,arch,cap,blk,power,sec,crypto (default: rv32imc)
+  server  -> 22 modules incl. ipc,vfs,drv,mmu,smp,tcpip,http,tls,dma (default: x86_64)
+  mobile  -> 30 modules incl. DitNative UI bridge, fb, SLM math (default: aarch64)
+  desktop -> 31 modules incl. DitDesktop UI bridge & agent_infer (default: x86_64)
   custom  -> core,sched,mem,hal,arch + --features f1,f2,...
 EOF
     ;;
   build-profile)
     shift
     "$ROOT/tools/build_profile.sh" "$@"
+    ;;
+  build-builtin)
+    "$ROOT/tools/build_profile.sh" all rv32imc
+    "$ROOT/tools/build_profile.sh" all aarch64
+    "$ROOT/tools/build_profile.sh" all x86_64
     ;;
   mvp-run)
     "$ROOT/tools/run_mvp_qemu.sh"

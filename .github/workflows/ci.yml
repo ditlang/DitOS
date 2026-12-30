@@ -67,7 +67,7 @@ jobs:
           grep -q "VFS files=3 used=192 bytes" build/qemu_reboot.log
           grep -q "STORAGE virtio-blk checksum=1480 seq=2" build/qemu_reboot.log
 
-      - name: Build modular profiles (iot, server, mobile, desktop, custom)
+      - name: Build modular profiles & full built-in (all 31 modules)
         working-directory: DitOS
         run: |
           ./ditos build-profile iot rv32imc
@@ -75,6 +75,7 @@ jobs:
           ./ditos build-profile mobile aarch64
           ./ditos build-profile desktop x86_64
           ./ditos build-profile custom rv32imc --features vfs,agent_infer
+          ./ditos build-builtin
 
       - name: Build freestanding no_std boot objects
         working-directory: DitOS
