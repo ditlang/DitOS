@@ -1,0 +1,21 @@
+# DitOS / src/kernel/os_mmu.dt
+# Pure-Dit MMU page-table permission & user-space isolation guard
+# PTE permission bits: 1=READ, 2=WRITE, 4=EXEC, 8=USER, 16=VALID
+# Function IDs: f70..f74
+
+# f70: os_mmu_new(asid, max_pages) -> allocates user-space address space
+# Layout: [0]=asid, [1]=priv_mode(0=user), [2]=mapped_pages, [3]=max_pages, [4]=faults
+f70 ii>i S L2 H#5 S [ 2 0 S [ + 2 #1 #0 S [ + 2 #2 #0 S [ + 2 #3 1 S [ + 2 #4 #0 2
+
+# f71: os_mmu_map_page(as) -> maps one 4KB page if below max_pages, else -1
+f71 i>i S L1 ] + 0 #2 ~ < 1 ] + 0 #3 S L2 + 1 #1 S [ + 0 #2 2 2 #-1
+
+# f72: os_mmu_check_access(priv_mode, pte_flags, req_perm) -> 1 if allowed, 0 if fault
+# Checks VALID(16), USER(8) for user mode(0), and requested bit (1=R, 2=W, 4=X)
+f72 iii>i ~ < 2 #1 #0 S L3 / 1 #16 ~ = - 3 * / 3 #2 #2 #0 #0 S L4 / 1 #8 S L6 ~ = 0 #0 ~ = - 4 * / 4 #2 #2 #0 #0 #1 #1 ~ = 6 #0 #0 S L5 / 1 2 ~ = - 5 * / 5 #2 #2 #1 #1 #0
+
+# f73: os_mmu_translate_ok(as, pte_flags, req_perm) -> checks access, counts faults on deny
+f73 iii>i ~ = c72 ] + 0 #1 1 2 #1 #1 S [ + 0 #4 + ] + 0 #4 #1 #0
+
+# f74: os_mmu_faults(as) -> returns total page/privilege faults
+f74 i>i ] + 0 #4

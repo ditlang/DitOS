@@ -1,0 +1,21 @@
+# DitOS / src/drivers/os_drv.dt
+# Pure-Dit generic device driver registry & lifecycle state machine
+# Classes: 0=UART, 1=TIMER, 2=BLK, 3=NET, 4=GPU, 5=INPUT, 6=SENSOR
+# States:  0=UNBOUND, 1=PROBED, 2=READY, 3=ERROR, 4=SUSPENDED
+# Function IDs: f64..f68
+
+# f64: os_drv_new(class_id, mmio_base, irq_num) -> allocates driver handle
+# Layout: [0]=class_id, [1]=state(0), [2]=mmio_base, [3]=irq_num, [4]=ops_count, [5]=err_count
+f64 iii>i S L3 H#6 S [ 3 0 S [ + 3 #1 #0 S [ + 3 #2 1 S [ + 3 #3 2 S [ + 3 #4 #0 S [ + 3 #5 #0 3
+
+# f65: os_drv_set_state(drv, next_state) -> sets state in [0..4], else -1
+f65 ii>i ~ < 1 #0 #-1 ~ > 1 #4 #-1 S [ + 0 #1 1 1
+
+# f66: os_drv_submit_op(drv) -> increments ops_count if READY(2), else err_count & -1
+f66 i>i ~ = ] + 0 #1 #2 S L1 + ] + 0 #4 #1 S [ + 0 #4 1 1 S [ + 0 #5 + ] + 0 #5 #1 #-1
+
+# f67: os_drv_is_ready(drv) -> 1 if state == READY(2), else 0
+f67 i>i ~ = ] + 0 #1 #2 #1 #0
+
+# f68: os_drv_ops(drv) -> returns completed driver operations count
+f68 i>i ] + 0 #4

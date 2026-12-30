@@ -1,0 +1,19 @@
+# DitOS / src/kernel/os_smp.dt
+# Pure-Dit SMP multi-core bring-up, round-robin dispatch & IPI accounting
+# Function IDs: f75..f79
+
+# f75: os_smp_new(num_cores) -> allocates SMP state (clamped 1..16, core 0 online)
+# Layout: [0]=num_cores, [1]=online_cores(1), [2]=dispatches, [3]=ipi_count, [4]=last_core
+f75 i>i S L1 ~ < 0 #1 #1 ~ > 0 #16 #16 0 S L2 H#5 S [ 2 1 S [ + 2 #1 #1 S [ + 2 #2 #0 S [ + 2 #3 #0 S [ + 2 #4 #0 2
+
+# f76: os_smp_bringup_core(smp, core_id) -> brings secondary core online, returns online count or -1
+f76 ii>i ~ < 1 #1 #-1 ~ > 1 - ] 0 #1 #-1 S L2 ] + 0 #1 ~ < 2 ] 0 S [ + 0 #1 + 2 #1 + 2 #1 #-1
+
+# f77: os_smp_pick_core(smp) -> round-robin next online core ID
+f77 i>i S L1 ] + 0 #1 S L2 + ] + 0 #4 #1 S L3 ~ < 2 1 2 #0 S [ + 0 #4 3 S [ + 0 #2 + ] + 0 #2 #1 3
+
+# f78: os_smp_send_ipi(smp) -> increments inter-processor interrupt (IPI) counter
+f78 i>i S L1 + ] + 0 #3 #1 S [ + 0 #3 1 1
+
+# f79: os_smp_online(smp) -> returns number of online CPU cores
+f79 i>i ] + 0 #1

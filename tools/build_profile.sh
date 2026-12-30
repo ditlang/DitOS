@@ -109,6 +109,10 @@ MOD_FILES = {
     "agent_proto":    "src/agent/os_agent_proto.dt",
     "agent_dispatch": "src/agent/os_agent_dispatch.dt",
     "agent_infer":    "src/agent/os_agent_infer.dt",
+    "drv":            "src/drivers/os_drv.dt",
+    "mmu":            "src/kernel/os_mmu.dt",
+    "smp":            "src/kernel/os_smp.dt",
+    "tcpip":          "src/net/os_tcpip.dt",
 }
 
 DEPS = {

@@ -30,7 +30,7 @@ jobs:
         working-directory: DitOS
         run: ./ditos check
 
-      - name: Run 95/95 pure-Dit assertion suite (Linux ditc + clang)
+      - name: Run 115/115 pure-Dit assertion suite (Linux ditc + clang)
         working-directory: DitOS
         run: ./tools/test_linux.sh tests/core_test.dt
 
