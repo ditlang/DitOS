@@ -1,0 +1,28 @@
+# DitOS / src/drivers/os_mmio_bind.dt
+# Pure-Dit MMIO register binding, IRQ line dispatch, and vendor firmware verification contract
+# NOTE: Provides deterministic no_std binding guards for board bring-up.
+#       Does NOT include proprietary vendor firmware blobs or claim physical silicon certification.
+# Function IDs: f228..f234
+
+# f228: os_bind_new(mmio_base, mmio_size, irq_line, fw_magic) -> allocates 8-slot HW binding descriptor
+# Layout: [0]=mmio_base, [1]=mmio_size, [2]=irq_line, [3]=irq_enabled(0),
+#         [4]=irq_pending(0), [5]=fw_magic, [6]=fw_verified(0), [7]=last_reg_val(0)
+f228 iiii>i S L4 H#8 S [ 4 0 S [ + 4 #1 1 S [ + 4 #2 2 S [ + 4 #3 #0 S [ + 4 #4 #0 S [ + 4 #5 3 S [ + 4 #6 #0 S [ + 4 #7 #0 4
+
+# f229: os_bind_mmio_check(bind, offset) -> returns 1 if offset is 4-byte aligned and inside mmio_size
+f229 ii>i ~ < 1 #0 #0 ~ < 1 ] + 0 #1 ~ = - 1 * / 1 #4 #4 #0 #1 #0 #0
+
+# f230: os_bind_mmio_write(bind, offset, value) -> writes shadow reg value if aligned & in-bounds, else -1
+f230 iii>i ~ < 1 #0 #-1 ~ < 1 ] + 0 #1 ~ = - 1 * / 1 #4 #4 #0 S [ + 0 #7 2 2 #-1 #-1
+
+# f231: os_bind_irq_enable(bind, on) -> enables/disables IRQ line (0/1), returns state
+f231 ii>i S L2 ~ = 1 #0 #0 #1 S [ + 0 #3 2 2
+
+# f232: os_bind_irq_raise(bind) -> raises IRQ pending flag if enabled; returns 1 if latched else 0
+f232 i>i ~ = ] + 0 #3 #1 S [ + 0 #4 #1 #1 #0
+
+# f233: os_bind_irq_ack(bind) -> acknowledges & clears pending IRQ; returns 1 if one was pending else 0
+f233 i>i ~ = ] + 0 #4 #1 S [ + 0 #4 #0 #1 #0
+
+# f234: os_bind_fw_verify(bind, magic, checksum, expected_checksum) -> verifies vendor FW header before boot
+f234 iiii>i ~ = 1 ] + 0 #5 ~ = 2 3 S [ + 0 #6 #1 #1 #0 #0

@@ -90,6 +90,11 @@ EOF
   test-mobile-drivers)
     "$ROOT/tools/test_mobile_drivers.sh"
     ;;
+  hw-bindings)
+    echo "=== DitOS Hardware Bindings (MMIO / IRQ / Vendor Firmware Status) ==="
+    grep -vE '^\s*(#|$)' "$ROOT/profiles/board_bindings.manifest" \
+      | awk -F'|' '{printf "%-20s | %-20s | %-10s | %-8s | irq=%-2s | fw=%-26s | %s\n",$1,$2,$3,$4,$5,$7,$8}'
+    ;;
   mvp-run)
     "$ROOT/tools/run_mvp_qemu.sh"
     ;;

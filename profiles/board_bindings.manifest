@@ -1,0 +1,34 @@
+# DitOS Hardware Board Bindings Manifest (MMIO / IRQ / Vendor Firmware Status)
+# Format: board|device|mmio_base|mmio_size|irq|fw_required|fw_status|hw_status
+#
+# Honest hardware certification legend:
+#   qemu-verified       = live-booted and verified in QEMU emulation (no physical silicon yet)
+#   boot-stub-only      = reset/boot stub compiles cleanly; full runtime IRQ/MMIO not yet live-verified
+#   template-only       = placeholder binding template; requires board DTS, register spec & real silicon testing
+#   silicon-certified   = NONE yet (requires physical hardware lab testing & vendor sign-off)
+
+# --- Verified in QEMU RISC-V 32 virt (boot/riscv/mvp_start.S) ---
+qemu-riscv32-virt|ns16550-uart|0x10000000|0x100|10|no|none|qemu-verified
+qemu-riscv32-virt|riscv-clint-timer|0x02000000|0x10000|7|no|none|qemu-verified
+qemu-riscv32-virt|virtio-blk-v2|0x10001000|0x1000|1|no|none|qemu-verified
+qemu-riscv32-virt|virtio-net-probe|0x10002000|0x1000|2|no|none|qemu-verified
+
+# --- ARM64 QEMU virt boot stub (boot/arm64/mvp_start.S) ---
+qemu-aarch64-virt|pl011-uart|0x09000000|0x1000|33|no|none|boot-stub-only
+qemu-aarch64-virt|arm-gicv3-intc|0x08000000|0x20000|0|no|none|template-only
+qemu-aarch64-virt|arm-generic-timer|0x00000000|0x0|30|no|none|template-only
+
+# --- x86_64 PC boot stub (boot/x86_64/mvp_start.S) ---
+qemu-x86_64-pc|com1-uart|0x000003f8|0x8|4|no|none|boot-stub-only
+
+# --- Mobile SoC / Vendor Firmware Templates (NOT bundled, NOT silicon-certified) ---
+mobile-soc-template|mipi-dsi-host|0x00000000|0x4000|0|optional|vendor-required|template-only
+mobile-soc-template|adreno-mali-gpu|0x00000000|0x10000|0|yes|vendor-blob-missing|template-only
+mobile-soc-template|qca-brcm-mtk-wifi|0x00000000|0x8000|0|yes|vendor-blob-missing|template-only
+mobile-soc-template|bt-hci-controller|0x00000000|0x1000|0|yes|vendor-blob-missing|template-only
+mobile-soc-template|cellular-5g-modem|0x00000000|0x10000|0|yes|vendor-signed-blob-missing|template-only
+mobile-soc-template|isp-camera-core|0x00000000|0x10000|0|yes|vendor-blob-missing|template-only
+mobile-soc-template|ufs-3.1-host|0x00000000|0x4000|0|no|none|template-only
+mobile-soc-template|usb-dwc3-otg|0x00000000|0x10000|0|no|none|template-only
+mobile-soc-template|nfc-controller|0x00000000|0x1000|0|yes|vendor-blob-missing|template-only
+mobile-soc-template|fingerprint-tee|0x00000000|0x2000|0|yes|vendor-ta-missing|template-only
