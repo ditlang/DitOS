@@ -1,0 +1,17 @@
+# DitOS / src/kernel/os_power.dt
+# Pure-Dit tickless idle & runtime power management (IoT battery to Server efficiency)
+# Modes: 0=RUN, 1=IDLE, 2=SLEEP, 3=DEEP
+# Function IDs: f96..f99
+
+# f96: os_pm_new(battery_pct) -> allocates power manager state (clamped 0..100)
+# Layout: [0]=mode(0=RUN), [1]=battery_pct, [2]=idle_ticks_saved, [3]=wake_events
+f96 i>i S L1 ~ < 0 #0 #0 ~ > 0 #100 #100 0 S L2 H#4 S [ 2 #0 S [ + 2 #1 1 S [ + 2 #2 #0 S [ + 2 #3 #0 2
+
+# f97: os_pm_enter_idle(pm, ticks) -> accumulates tickless sleep duration, sets IDLE(1)
+f97 ii>i ~ < 1 #1 #-1 S [ + 0 #0 #1 S [ + 0 #2 + ] + 0 #2 1 ] + 0 #2
+
+# f98: os_pm_wake(pm) -> returns to RUN(0) and increments wake event counter
+f98 i>i S [ + 0 #0 #0 S L1 + ] + 0 #3 #1 S [ + 0 #3 1 1
+
+# f99: os_pm_low_power(pm, threshold_pct) -> 1 if battery <= threshold_pct, else 0
+f99 ii>i ~ > ] + 0 #1 1 #0 #1

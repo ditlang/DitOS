@@ -113,6 +113,10 @@ MOD_FILES = {
     "mmu":            "src/kernel/os_mmu.dt",
     "smp":            "src/kernel/os_smp.dt",
     "tcpip":          "src/net/os_tcpip.dt",
+    "net_pkt":        "src/net/os_net_pkt.dt",
+    "virtq":          "src/drivers/os_virtq.dt",
+    "power":          "src/kernel/os_power.dt",
+    "sec":            "src/security/os_sec.dt",
 }
 
 DEPS = {

@@ -1,0 +1,19 @@
+# DitOS / src/drivers/os_virtq.dt
+# Pure-Dit VirtIO split virtqueue ring state machine (shared by VirtIO-blk & VirtIO-net)
+# Function IDs: f91..f95
+
+# f91: os_vq_new(queue_size) -> allocates virtqueue state
+# Layout: [0]=queue_size, [1]=avail_idx, [2]=used_idx, [3]=dropped, [4]=completed
+f91 i>i S L1 ~ < 0 #1 #1 0 S L2 H#5 S [ 2 1 S [ + 2 #1 #0 S [ + 2 #2 #0 S [ + 2 #3 #0 S [ + 2 #4 #0 2
+
+# f92: os_vq_pending(vq) -> number of in-flight descriptors
+f92 i>i - ] + 0 #1 ] + 0 #2
+
+# f93: os_vq_submit(vq) -> pushes one descriptor to avail ring if not full
+f93 i>i S L1 c92 0 ~ < 1 ] 0 S L2 + ] + 0 #1 #1 S [ + 0 #1 2 #1 S [ + 0 #3 + ] + 0 #3 #1 #0
+
+# f94: os_vq_complete(vq) -> pops one completed descriptor from used ring
+f94 i>i S L1 c92 0 ~ > 1 #0 S [ + 0 #2 + ] + 0 #2 #1 S [ + 0 #4 + ] + 0 #4 #1 #1 #0
+
+# f95: os_vq_completed(vq) -> total completed descriptors
+f95 i>i ] + 0 #4

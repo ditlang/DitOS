@@ -1,0 +1,19 @@
+# DitOS / src/net/os_net_pkt.dt
+# Pure-Dit compact L2/L3/L4 packet header helpers (Ethernet, IPv4, UDP/TCP ports)
+# EtherTypes: 2048 (0x0800 IPv4), 2054 (0x0806 ARP), 34525 (0x86DD IPv6)
+# Function IDs: f86..f90
+
+# f86: os_net_eth_kind(ethertype) -> 1=IPv4, 2=ARP, 3=IPv6, 0=unknown
+f86 i>i ~ = 0 #2048 #1 ~ = 0 #2054 #2 ~ = 0 #34525 #3 #0
+
+# f87: os_net_ipv4_ok(ver_ihl, total_len) -> 1 if IPv4 version==4, IHL>=5, total_len>=20
+f87 ii>i ~ = / 0 #16 #4 ~ < - 0 * / 0 #16 #16 #5 #0 ~ < 1 #20 #0 #1 #0
+
+# f88: os_net_pack_ports(src_port, dst_port) -> packs two 16-bit ports into i32
+f88 ii>i + * 0 #65536 1
+
+# f89: os_net_dst_port(packed_ports) -> extracts destination port
+f89 i>i - 0 * / 0 #65536 #65536
+
+# f90: os_net_checksum_fold(sum) -> folds 32-bit accumulator into 16-bit one's complement
+f90 i>i S L1 + - 0 * / 0 #65536 #65536 / 0 #65536 S L2 ~ > 1 #65535 + - 1 * / 1 #65536 #65536 / 1 #65536 1 - #65535 2
