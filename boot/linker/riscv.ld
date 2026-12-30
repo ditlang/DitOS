@@ -26,6 +26,6 @@ SECTIONS
     }
 
     . = ALIGN(16);
-    . += 0x4000; /* 16 KiB MCU/boot stack */
+    . += 0x1000; /* 4 KiB MCU/boot stack */
     _stack_top = .;
 }

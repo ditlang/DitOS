@@ -15,8 +15,9 @@ fi
 # Emit architecture-independent LLVM IR from pure-Dit kernel once
 RAW_LL="$OUT_DIR/ditos_mvp_raw.ll"
 NOSTD_LL="$OUT_DIR/ditos_mvp_nostd.ll"
+SLOTS="${SLOTS:-256}"
 sed '/^[[:space:]]*#/d' "$ROOT/kernel/ditos_mvp.dt" | "$DITC" > "$RAW_LL"
-cp "$DIT_DIR/compiler/dit_nostd.ll" "$NOSTD_LL"
+sed "s/4096/${SLOTS}/g" "$DIT_DIR/compiler/dit_nostd.ll" > "$NOSTD_LL"
 awk '
   /^define i32 @dit_f[0-9]+/ { keep=1 }
   keep { gsub(/, !tbaa ![0-9]+/, ""); print }
@@ -34,13 +35,13 @@ TARGETS=(
   "i686:i686-none-elf:"
 )
 
-echo "Building pure-Dit freestanding no_std kernel across ${#TARGETS[@]} targets..."
+echo "Building pure-Dit freestanding no_std kernel across ${#TARGETS[@]} targets (sram=$((SLOTS * 4))B, -Oz)..."
 for entry in "${TARGETS[@]}"; do
   IFS=':' read -r name triple extra <<< "$entry"
   out="$OUT_DIR/ditos_mvp_${name}.o"
   # shellcheck disable=SC2086
-  clang --target="$triple" $extra -ffreestanding -nostdlib -Os \
-    -Wno-override-module -c -x ir "$NOSTD_LL" -o "$out"
+  clang --target="$triple" $extra -ffreestanding -nostdlib -Oz \
+    -ffunction-sections -fdata-sections -Wno-override-module -c -x ir "$NOSTD_LL" -o "$out"
   size=$(wc -c < "$out" | tr -d ' ')
   printf "  [ok] %-10s (%-22s) -> %s (%s bytes)\n" "$name" "$triple" "$out" "$size"
 done

@@ -16,10 +16,15 @@ shift
 
 ARCH=""
 CUSTOM_FEATURES=""
+SLOTS=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --features)
       CUSTOM_FEATURES="${2:?--features requires comma-separated module list}"
+      shift 2
+      ;;
+    --slots)
+      SLOTS="${2:?--slots requires integer slot count (each slot = 4 bytes)}"
       shift 2
       ;;
     *)
@@ -41,6 +46,7 @@ if [[ "$PROFILE" == "custom" ]]; then
     MODULES="${MODULES},${CUSTOM_FEATURES}"
   fi
   ARCH="${ARCH:-rv32imc}"
+  SLOTS="${SLOTS:-256}"
 else
   CONF="$ROOT/profiles/${PROFILE}.conf"
   if [[ ! -f "$CONF" ]]; then
@@ -50,6 +56,7 @@ else
   # shellcheck disable=SC1090
   source "$CONF"
   ARCH="${ARCH:-$DEFAULT_ARCH}"
+  SLOTS="${SLOTS:-${DEFAULT_SLOTS:-256}}"
   if [[ -n "$CUSTOM_FEATURES" ]]; then
     MODULES="${MODULES},${CUSTOM_FEATURES}"
   fi
@@ -145,7 +152,7 @@ PY
 )
 
 "$DITC" < "$COMBINED_DT" > "$RAW_LL"
-cp "$DIT_DIR/compiler/dit_nostd.ll" "$NOSTD_LL"
+sed "s/4096/${SLOTS}/g" "$DIT_DIR/compiler/dit_nostd.ll" > "$NOSTD_LL"
 awk '
   /^define i32 @dit_f[0-9]+/ { keep=1 }
   keep { gsub(/, !tbaa ![0-9]+/, ""); print }
@@ -153,10 +160,11 @@ awk '
 ' "$RAW_LL" >> "$NOSTD_LL"
 
 # shellcheck disable=SC2086
-clang --target="$TRIPLE" $EXTRA -ffreestanding -nostdlib -Os \
-  -Wno-override-module -c -x ir "$NOSTD_LL" -o "$OUT_OBJ"
+clang --target="$TRIPLE" $EXTRA -ffreestanding -nostdlib -Oz \
+  -ffunction-sections -fdata-sections -Wno-override-module -c -x ir "$NOSTD_LL" -o "$OUT_OBJ"
 
+RAM_BYTES=$((SLOTS * 4))
 SIZE=$(wc -c < "$OUT_OBJ" | tr -d ' ')
-echo "[ok] profile=${PROFILE} arch=${ARCH} size=${SIZE} bytes"
+echo "[ok] profile=${PROFILE} arch=${ARCH} file=${SIZE}B sram=${RAM_BYTES}B (${SLOTS} slots)"
 echo "     modules: ${RESOLVED}"
 echo "     output:  ${OUT_OBJ}"
