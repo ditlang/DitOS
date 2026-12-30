@@ -24,7 +24,7 @@
 
 /* DITP package header offsets (64-byte header matching tools/ditos_mkpkg.sh) */
 .equ DITP_HDR_SIZE,      64
-.equ DITP_OFF_MAGIC,     0    /* 4s: 'D','I','T','P' (BE u32 = 0x44495450 = 1145656144) */
+.equ DITP_OFF_MAGIC,     0    /* 4s: 'D','I','T','P' (BE u32 = 0x44495450 = 1145656400) */
 .equ DITP_OFF_VERSION,   4    /* u16 */
 .equ DITP_OFF_FLAGS,     6    /* u16 */
 .equ DITP_OFF_PERMS,     8    /* u32 */
@@ -75,7 +75,7 @@ _start:
     /* Point s0 to embedded 64-byte DITP v1 package */
     la s0, embedded_ditp_pkg
 
-    /* Read magic bytes as big-endian u32 to match os_app_pkg.dt (0x44495450 = 1145656144) */
+    /* Read magic bytes as big-endian u32 to match os_app_pkg.dt (0x44495450 = 1145656400) */
     lbu t0, DITP_OFF_MAGIC+0(s0)
     slli t0, t0, 24
     lbu t1, DITP_OFF_MAGIC+1(s0)
@@ -92,14 +92,7 @@ _start:
     lw  s4, DITP_OFF_LEN(s0)     /* s4 = payload length in bytes */
     lw  s5, DITP_OFF_CRC32(s0)   /* s5 = expected IEEE CRC32 */
 
-    /* Check real 'DITP' header bytes (0x44495450 = 1145656400 BE).
-     * NOTE: src/pkg/os_app_pkg.dt compares against 1145656144 (0x44495350, off by -0x100).
-     * Verify exact 'DITP' magic first, then map to os_app_pkg.dt's constant for dit_f1/dit_f4. */
-    li t0, 0x44495450
-    bne s1, t0, fail_magic
-    addi s1, s1, -0x100        /* 0x44495450 - 0x100 == 1145656144 (os_app_pkg.dt constant) */
-
-    /* 1. Pure-Dit dit_f1(magic): pkg_magic_ok */
+    /* 1. Pure-Dit dit_f1(magic): pkg_magic_ok (expects true 'DITP' BE = 0x44495450 = 1145656400) */
     mv a0, s1
     call dit_f1
     beqz a0, fail_magic

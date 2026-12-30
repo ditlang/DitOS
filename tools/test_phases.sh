@@ -49,7 +49,7 @@ run_case "os_crypto_vec" "src/security/os_crypto_vec.dt" 'S L0 + 0 c50 c1 #77 #7
 run_case "os_wm"         "src/ui/os_wm.dt"             'S L7 c1 #640 #480 S L0 + 0 c50 c2 7 #3 #3 S L0 + 0 c50 c3 #700 #100 #640 #540 S L0 + 0 c50 c4 7 #120 #80 #1 S L0 + 0 c50 c5 7 #1 S L0 + 0 c50 c5 7 #0' 5
 run_case "os_sdf_font"   "src/ui/os_sdf_font.dt"       'S L0 + 0 c50 c2 #50 #10 #40 S L0 + 0 c50 c3 #0 #255 #128 #128 S L0 + 0 c50 c4 #20 #10 #10 #10 #10' 3
 run_case "os_ai_quant"   "src/agent/os_ai_quant.dt"    'S L0 + 0 c50 c1 #200 #127 S L0 + 0 c50 c2 #3 #4 #5 #6 #42 S L0 + 0 c50 c3 #-5 #0 S L0 + 0 c50 c4 #50 #200 #10 S L0 + 0 c50 c5 #200 #500 #0 #1 S L0 + 0 c50 c5 #200 #500 #1 #0' 6
-run_case "os_app_pkg"    "src/pkg/os_app_pkg.dt"       'S L0 + 0 c50 c1 #1145656144 #1 S L0 + 0 c50 c2 #3 #7 #1 S L0 + 0 c50 c3 #64 #128 #256 #1 S L0 + 0 c50 c4 #1145656144 #2 #1 #1 #1' 4
+run_case "os_app_pkg"    "src/pkg/os_app_pkg.dt"       'S L0 + 0 c50 c1 #1145656400 #1 S L0 + 0 c50 c1 #1145656144 #0 S L0 + 0 c50 c2 #3 #7 #1 S L0 + 0 c50 c3 #64 #128 #256 #1 S L0 + 0 c50 c4 #1145656400 #2 #1 #1 #1' 5
 
 if [[ $fail_mod -gt 0 ]]; then
   echo "FAIL: $pass_mod passed, $fail_mod failed" >&2
