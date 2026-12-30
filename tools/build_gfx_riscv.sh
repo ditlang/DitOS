@@ -30,7 +30,9 @@ clang --target=riscv32-unknown-elf -march=rv32im -mabi=ilp32 -ffreestanding -nos
   -Wno-override-module -c -x ir "$NOSTD_LL" -o "$KERNEL_OBJ"
 clang --target=riscv32-unknown-elf -march=rv32im -mabi=ilp32 -ffreestanding -nostdlib -c \
   "$ROOT/boot/riscv/gpu_start.S" -o "$START_OBJ"
-ld.lld -T "$ROOT/boot/linker/riscv.ld" -o "$ELF" "$START_OBJ" "$KERNEL_OBJ"
+clang --target=riscv32-unknown-elf -march=rv32im -mabi=ilp32 -ffreestanding -nostdlib -c \
+  "$ROOT/boot/riscv/font5x7.S" -o "$BUILD/font5x7.o"
+ld.lld -T "$ROOT/boot/linker/riscv.ld" -o "$ELF" "$START_OBJ" "$BUILD/font5x7.o" "$KERNEL_OBJ"
 
 echo "Built bare-metal VirtIO-GPU DitOS image: $ELF"
 ls -lh "$ELF"
