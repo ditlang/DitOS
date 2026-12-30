@@ -1,0 +1,19 @@
+# DitOS / src/drivers/os_display.dt
+# Pure-Dit mobile display / compositor (SurfaceFlinger-style) panel driver state
+# Function IDs: f168..f172
+
+# f168: os_display_new(width, height, refresh_hz) -> allocates display state
+# Layout: [0]=width, [1]=height, [2]=refresh_hz, [3]=brightness(128), [4]=power(1), [5]=vsync_count(0)
+f168 iii>i S L3 ~ < 0 #1 #320 0 S L4 ~ < 1 #1 #240 1 S L5 ~ < 2 #30 #60 2 S L6 H#6 S [ 6 3 S [ + 6 #1 4 S [ + 6 #2 5 S [ + 6 #3 #128 S [ + 6 #4 #1 S [ + 6 #5 #0 6
+
+# f169: os_display_set_brightness(disp, level) -> clamps brightness to 0..255 and returns stored value
+f169 ii>i S L2 ~ < 1 #0 #0 ~ > 1 #255 #255 1 S [ + 0 #3 2 2
+
+# f170: os_display_set_power(disp, on) -> sets power state (0=off/doze, 1=on), returns power state
+f170 ii>i S L2 ~ = 1 #0 #0 #1 S [ + 0 #4 2 2
+
+# f171: os_display_vsync(disp) -> increments vsync counter if power=1, returns count
+f171 i>i ~ = ] + 0 #4 #1 S L1 + ] + 0 #5 #1 S [ + 0 #5 1 1 ] + 0 #5
+
+# f172: os_display_pixels(disp) -> returns width * height
+f172 i>i * ] 0 ] + 0 #1

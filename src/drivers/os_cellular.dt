@@ -1,0 +1,20 @@
+# DitOS / src/drivers/os_cellular.dt
+# Pure-Dit mobile Telephony / RIL modem state (SIM, RAT 2G..5G, signal, data)
+# RAT: 0=NONE, 1=2G, 2=3G, 3=4G_LTE, 4=5G_NR
+# Function IDs: f193..f197
+
+# f193: os_cell_new(sim_present) -> allocates modem state
+# Layout: [0]=sim_present, [1]=rat(0), [2]=signal_bars(0), [3]=data_on(0), [4]=registered(0)
+f193 i>i S L1 ~ = 0 #0 #0 #1 S L2 H#5 S [ 2 1 S [ + 2 #1 #0 S [ + 2 #2 #0 S [ + 2 #3 #0 S [ + 2 #4 #0 2
+
+# f194: os_cell_attach(cell, rat, bars) -> registers modem if SIM present
+f194 iii>i ~ = ] 0 #0 #0 ~ < 1 #1 #0 ~ > 1 #4 #0 S L3 ~ < 2 #0 #0 ~ > 2 #4 #4 2 S [ + 0 #1 1 S [ + 0 #2 3 S [ + 0 #4 #1 #1
+
+# f195: os_cell_set_data(cell, on) -> enables mobile data only if registered
+f195 ii>i ~ = ] + 0 #4 #0 #0 S L2 ~ = 1 #0 #0 #1 S [ + 0 #3 2 2
+
+# f196: os_cell_signal(cell) -> returns signal bars (0..4)
+f196 i>i ] + 0 #2
+
+# f197: os_cell_data_active(cell) -> returns 1 if data active
+f197 i>i ] + 0 #3

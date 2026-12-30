@@ -1,0 +1,19 @@
+# DitOS / src/drivers/os_biometric.dt
+# Pure-Dit mobile Biometric (Fingerprint / Face) auth HAL state with lockout guard
+# Function IDs: f218..f222
+
+# f218: os_bio_new(max_fails) -> allocates biometric auth state
+# Layout: [0]=enrolled(0), [1]=fails(0), [2]=max_fails, [3]=locked(0), [4]=ok_count(0)
+f218 i>i S L1 ~ < 0 #1 #5 0 S L2 H#5 S [ 2 #0 S [ + 2 #1 #0 S [ + 2 #2 1 S [ + 2 #3 #0 S [ + 2 #4 #0 2
+
+# f219: os_bio_enroll(bio) -> enrolls 1 biometric template, returns enrolled count
+f219 i>i S L1 + ] 0 #1 S [ 0 1 1
+
+# f220: os_bio_verify(bio, match) -> returns 1 if unlocked, enrolled>0, match=1; locks on max_fails
+f220 ii>i ~ = ] + 0 #3 #1 #0 ~ = ] 0 #0 #0 ~ = 1 #1 S [ + 0 #1 #0 S [ + 0 #4 + ] + 0 #4 #1 #1 S L2 + ] + 0 #1 #1 S [ + 0 #1 2 ~ < 2 ] + 0 #2 #0 S [ + 0 #3 #1 #0
+
+# f221: os_bio_locked(bio) -> returns 1 if locked out
+f221 i>i ] + 0 #3
+
+# f222: os_bio_reset_lockout(bio) -> clears fails and lockout state
+f222 i>i S [ + 0 #1 #0 S [ + 0 #3 #0 #1

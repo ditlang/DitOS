@@ -1,0 +1,20 @@
+# DitOS / src/drivers/os_nfc.dt
+# Pure-Dit mobile NFC controller HAL state
+# Modes: 0=OFF, 1=READER, 2=CARD_EMU, 3=P2P
+# Function IDs: f208..f212
+
+# f208: os_nfc_new(mode) -> allocates NFC controller state
+# Layout: [0]=mode(0..3), [1]=polling(0), [2]=taps(0)
+f208 i>i S L1 ~ < 0 #0 #0 ~ > 0 #3 #0 0 S L2 H#3 S [ 2 1 S [ + 2 #1 #0 S [ + 2 #2 #0 2
+
+# f209: os_nfc_set_mode(nfc, mode) -> sets NFC mode 0..3 (clears polling if OFF)
+f209 ii>i ~ < 1 #0 ] 0 ~ > 1 #3 ] 0 S [ 0 1 ~ = 1 #0 S [ + 0 #1 #0 #0 1
+
+# f210: os_nfc_set_poll(nfc, on) -> enables polling only when mode != OFF
+f210 ii>i ~ = ] 0 #0 #0 S L2 ~ = 1 #0 #0 #1 S [ + 0 #1 2 2
+
+# f211: os_nfc_tap(nfc) -> records tag/card tap if polling=1, returns tap count
+f211 i>i ~ = ] + 0 #1 #1 S L1 + ] + 0 #2 #1 S [ + 0 #2 1 1 ] + 0 #2
+
+# f212: os_nfc_taps(nfc) -> returns total NFC taps
+f212 i>i ] + 0 #2

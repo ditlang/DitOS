@@ -1,0 +1,20 @@
+# DitOS / src/drivers/os_wifi.dt
+# Pure-Dit mobile Wi-Fi station HAL state (802.11a/b/g/n/ac/ax model)
+# States: 0=OFF, 1=IDLE, 2=SCANNING, 3=CONNECTED
+# Function IDs: f183..f187
+
+# f183: os_wifi_new(max_channel) -> allocates Wi-Fi state
+# Layout: [0]=state(0), [1]=channel(1), [2]=max_channel, [3]=rssi(-90), [4]=tx_pkts(0)
+f183 i>i S L1 ~ < 0 #1 #11 0 S L2 H#5 S [ 2 #0 S [ + 2 #1 #1 S [ + 2 #2 1 S [ + 2 #3 #-90 S [ + 2 #4 #0 2
+
+# f184: os_wifi_set_power(wifi, on) -> 0=OFF, 1=IDLE
+f184 ii>i S L2 ~ = 1 #0 #0 #1 S [ + 0 #0 2 2
+
+# f185: os_wifi_connect(wifi, channel, rssi) -> connects if powered on & valid channel
+f185 iii>i ~ = ] 0 #0 #0 ~ < 1 #1 #0 ~ > 1 ] + 0 #2 #0 S [ 0 #3 S [ + 0 #1 1 S [ + 0 #3 2 #1
+
+# f186: os_wifi_tx(wifi, pkts) -> sends packets only when CONNECTED (state=3), returns 1/0
+f186 ii>i ~ = ] 0 #3 ~ > 1 #0 S [ + 0 #4 + ] + 0 #4 1 #1 #0 #0
+
+# f187: os_wifi_state(wifi) -> returns current Wi-Fi state
+f187 i>i ] 0

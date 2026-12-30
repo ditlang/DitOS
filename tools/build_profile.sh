@@ -131,6 +131,18 @@ MOD_FILES = {
     "sensor":         "src/drivers/os_sensor.dt",
     "net_drv":        "src/drivers/os_net_drv.dt",
     "blk_drv":        "src/drivers/os_blk_drv.dt",
+    "display":        "src/drivers/os_display.dt",
+    "audio":          "src/drivers/os_audio.dt",
+    "camera":         "src/drivers/os_camera.dt",
+    "wifi":           "src/drivers/os_wifi.dt",
+    "bt":             "src/drivers/os_bt.dt",
+    "cellular":       "src/drivers/os_cellular.dt",
+    "battery":        "src/drivers/os_battery.dt",
+    "gnss":           "src/drivers/os_gnss.dt",
+    "nfc":            "src/drivers/os_nfc.dt",
+    "haptics":        "src/drivers/os_haptics.dt",
+    "biometric":      "src/drivers/os_biometric.dt",
+    "thermal":        "src/drivers/os_thermal.dt",
 }
 
 DEPS = {

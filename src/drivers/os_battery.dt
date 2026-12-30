@@ -1,0 +1,19 @@
+# DitOS / src/drivers/os_battery.dt
+# Pure-Dit mobile Battery / Charger / Fuel-Gauge driver state
+# Function IDs: f198..f202
+
+# f198: os_bat_new(soc_pct, mv) -> allocates battery state (SoC 0..100, voltage mV)
+# Layout: [0]=soc_pct, [1]=voltage_mv, [2]=charging(0), [3]=temp_dc(300), [4]=wakelocks(0)
+f198 ii>i S L2 ~ < 0 #0 #0 ~ > 0 #100 #100 0 S L3 H#5 S [ 3 2 S [ + 3 #1 1 S [ + 3 #2 #0 S [ + 3 #3 #300 S [ + 3 #4 #0 3
+
+# f199: os_bat_charge(bat, delta_pct) -> adjusts SoC clamped to 0..100, marks charging if delta>0
+f199 ii>i S L2 + ] 0 1 S L3 ~ < 2 #0 #0 ~ > 2 #100 #100 2 S [ 0 3 S [ + 0 #2 ~ > 1 #0 #1 #0 3
+
+# f200: os_bat_wakelock_acquire(bat) -> increments active wakelock count
+f200 i>i S L1 + ] + 0 #4 #1 S [ + 0 #4 1 1
+
+# f201: os_bat_wakelock_release(bat) -> decrements active wakelock count if > 0
+f201 i>i ~ > ] + 0 #4 #0 S L1 - ] + 0 #4 #1 S [ + 0 #4 1 1 #0
+
+# f202: os_bat_low(bat, thresh_pct) -> returns 1 if SoC <= thresh_pct and not charging
+f202 ii>i ~ = ] + 0 #2 #1 #0 ~ > ] 0 1 #0 #1

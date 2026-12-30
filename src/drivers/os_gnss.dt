@@ -1,0 +1,20 @@
+# DitOS / src/drivers/os_gnss.dt
+# Pure-Dit mobile GNSS / GPS location HAL state
+# Fix: 0=NONE, 1=2D, 2=3D
+# Function IDs: f203..f207
+
+# f203: os_gnss_new(enabled) -> allocates GNSS receiver state
+# Layout: [0]=enabled, [1]=fix(0), [2]=sats(0), [3]=accuracy_m(999)
+f203 i>i S L1 ~ = 0 #0 #0 #1 S L2 H#4 S [ 2 1 S [ + 2 #1 #0 S [ + 2 #2 #0 S [ + 2 #3 #999 2
+
+# f204: os_gnss_update(gnss, sats, accuracy_m) -> computes fix (0/1/2) when enabled
+f204 iii>i ~ = ] 0 #0 #0 S [ + 0 #2 1 S [ + 0 #3 2 S L3 ~ < 1 #3 #0 ~ < 1 #4 #1 #2 S [ + 0 #1 3 3
+
+# f205: os_gnss_set_enabled(gnss, on) -> enables/disables receiver (resets fix when disabled)
+f205 ii>i S L2 ~ = 1 #0 #0 #1 S [ 0 2 ~ = 2 #0 S [ + 0 #1 #0 #0 2
+
+# f206: os_gnss_sats(gnss) -> returns visible satellite count
+f206 i>i ] + 0 #2
+
+# f207: os_gnss_accuracy(gnss) -> returns horizontal accuracy in meters
+f207 i>i ] + 0 #3

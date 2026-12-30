@@ -1,0 +1,20 @@
+# DitOS / src/drivers/os_camera.dt
+# Pure-Dit mobile camera / ISP (Camera2 HAL-style) driver state
+# Modes: 0=PREVIEW, 1=PHOTO, 2=VIDEO, 3=NIGHT
+# Function IDs: f178..f182
+
+# f178: os_camera_new(sensor_id, fps) -> allocates camera device state
+# Layout: [0]=sensor_id, [1]=fps, [2]=mode(0), [3]=flash(0), [4]=captures(0)
+f178 ii>i S L2 ~ < 1 #1 #30 1 S L3 H#5 S [ 3 0 S [ + 3 #1 2 S [ + 3 #2 #0 S [ + 3 #3 #0 S [ + 3 #4 #0 3
+
+# f179: os_camera_set_mode(cam, mode) -> sets mode 0..3, returns current mode
+f179 ii>i ~ < 1 #0 ] + 0 #2 ~ > 1 #3 ] + 0 #2 S [ + 0 #2 1 1
+
+# f180: os_camera_set_flash(cam, on) -> sets flash (0/1)
+f180 ii>i S L2 ~ = 1 #0 #0 #1 S [ + 0 #3 2 2
+
+# f181: os_camera_capture(cam) -> captures 1 frame/photo, returns total capture count
+f181 i>i S L1 + ] + 0 #4 #1 S [ + 0 #4 1 1
+
+# f182: os_camera_fps(cam) -> returns configured FPS
+f182 i>i ] + 0 #1
