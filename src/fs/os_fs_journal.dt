@@ -1,0 +1,19 @@
+# DitOS / src/fs/os_fs_journal.dt
+# Pure-Dit no_std journaling filesystem descriptor
+# Standalone ABI: f1..f5 (max 4 params each)
+# Layout: [0]=max_inodes, [1]=used_inodes, [2]=max_blocks, [3]=used_blocks, [4]=journal_seq, [5]=dirty_tx
+
+# f1: jfs_new(max_inodes, max_blocks) -> allocates 6-slot FS header
+f1 ii>i S L2 H#6 S [ 2 ~ < 0 #0 #0 0 S [ + 2 #1 #0 S [ + 2 #2 ~ < 1 #0 #0 1 S [ + 2 #3 #0 S [ + 2 #4 #0 S [ + 2 #5 #0 2
+
+# f2: jfs_tx_begin(fs) -> starts journal transaction (increments journal_seq, sets dirty_tx=1)
+f2 i>i S L1 + ] + 0 #4 #1 S [ + 0 #4 1 S [ + 0 #5 #1 1
+
+# f3: jfs_alloc_inode(fs, blocks_needed) -> allocates 1 inode + blocks_needed if within bounds and tx active, returns 1 else 0
+f3 ii>i ~ < 1 #0 #0 ~ = ] + 0 #5 #1 ~ < ] + 0 #1 ] 0 S L2 + ] + 0 #3 1 ~ > 2 ] + 0 #2 #0 S [ + 0 #1 + ] + 0 #1 #1 S [ + 0 #3 2 #1 #0 #0
+
+# f4: jfs_tx_commit(fs) -> clears dirty_tx=0 and returns journal_seq
+f4 i>i S [ + 0 #5 #0 ] + 0 #4
+
+# f5: jfs_needs_replay(fs) -> returns 1 if dirty_tx==1 (crash recovery needed)
+f5 i>i ~ = ] + 0 #5 #1 #1 #0

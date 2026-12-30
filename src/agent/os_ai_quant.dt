@@ -1,0 +1,20 @@
+# DitOS / src/agent/os_ai_quant.dt
+# Pure-Dit no_std quantized INT8/INT4 on-device AI inference math & frame-safe scheduler guard
+# Zero FPU, zero libc, standalone ABI for bare-metal IoT / RISC-V / ARM64 / x86_64 targets.
+# Function IDs: f1..f5 (standalone ABI)
+
+# f1: q_clamp_i8(v) -> clamps signed integer value to INT8 range [-128, 127]
+f1 i>i ~ < 0 #-128 #-128 ~ > 0 #127 #127 0
+
+# f2: q_dot2(x0, w0, x1, w1) -> 2-lane INT8 dot-product step clamped safely to [-128, 127]
+f2 iiii>i S L4 + * 0 1 * 2 3 ~ < 4 #-128 #-128 ~ > 4 #127 #127 4
+
+# f3: q_relu(v) -> ReLU activation: max(0, v)
+f3 i>i ~ < 0 #0 #0 0
+
+# f4: q_dequant(q_val, scale_milli) -> fixed-point dequantization: (q_val * scale_milli) / 1000
+f4 ii>i / * 0 1 #1000
+
+# f5: ai_budget_ok(est_us, frame_free_us, ui_priority) -> 1 only if background AI fits idle frame slack
+# Protects 120Hz UI (8333 us frame budget): denies when ui_priority > 0, invalid est/slack, or est_us > frame_free_us
+f5 iii>i ~ > 2 #0 #0 ~ < 0 #0 #0 ~ < 1 #1 #0 ~ > 0 1 #0 #1

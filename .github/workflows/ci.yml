@@ -42,6 +42,10 @@ jobs:
         working-directory: DitOS
         run: ./ditos test-mobile-drivers
 
+      - name: Run Phase 1-4 pure-Dit module verification suite
+        working-directory: DitOS
+        run: ./ditos test-phases
+
       - name: Run boot & AI agent simulation
         working-directory: DitOS
         run: ./tools/test_linux.sh examples/boot_sim.dt

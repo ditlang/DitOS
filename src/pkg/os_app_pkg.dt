@@ -1,0 +1,16 @@
+# DitOS / src/pkg/os_app_pkg.dt
+# Pure-Dit no_std user-space app package header & permission manifest validator
+# Zero libc, standalone ABI for deterministic package verification before install.
+# Function IDs: f1..f4 (standalone ABI)
+
+# f1: pkg_magic_ok(magic) -> validates DitOS package magic 1145656144 ('DITP' = 0x44495450)
+f1 i>i ~ = 0 #1145656144 #1 #0
+
+# f2: pkg_perm_ok(req_mask, allowed_mask) -> verifies requested permissions fit allowed mask (0 <= req <= allowed)
+f2 ii>i ~ < 0 #0 #0 ~ > 0 1 #0 #1
+
+# f3: pkg_size_ok(code_kb, ram_kb, max_ram_kb) -> validates package code+ram fits device profile RAM budget
+f3 iii>i ~ < 0 #0 #0 ~ < 1 #0 #0 ~ < 2 #1 #0 ~ > + 0 1 2 #0 #1
+
+# f4: pkg_verify(magic, ver, min_ver, checksum_ok) -> returns 1 if valid & ready to install, else 0
+f4 iiii>i ~ = 0 #1145656144 ~ < 1 2 #0 ~ = 3 #1 #1 #0 #0

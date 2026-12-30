@@ -90,6 +90,9 @@ EOF
   test-mobile-drivers)
     "$ROOT/tools/test_mobile_drivers.sh"
     ;;
+  test-phases)
+    "$ROOT/tools/test_phases.sh"
+    ;;
   hw-bindings)
     echo "=== DitOS Hardware Bindings (MMIO / IRQ / Vendor Firmware Status) ==="
     grep -vE '^\s*(#|$)' "$ROOT/profiles/board_bindings.manifest" \

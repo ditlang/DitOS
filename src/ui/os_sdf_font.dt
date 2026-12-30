@@ -1,0 +1,16 @@
+# DitOS / src/ui/os_sdf_font.dt
+# Pure-Dit no_std fixed-point SDF distance-to-alpha coverage & panel distance helpers
+# Standalone ABI: f1..f4 (max 4 params each, no '%' operator, balanced '~' branches)
+# Connects pure-Dit glyph/panel math to boot/riscv/gpu_start.S (fb_char_aa / fb_blend_px)
+
+# f1: sdf_alpha(dist_milli, edge_milli, smooth_milli) -> maps signed distance to 0..255 anti-aliased alpha coverage
+f1 iii>i ~ < 2 #1 ~ > 0 1 #0 #255 S L3 - 1 2 S L4 + 1 2 ~ < 0 + 3 #1 #255 ~ > 0 - 4 #1 #0 / * - 4 0 #255 * #2 2
+
+# f2: sdf_stroke(dist_milli, half_width_milli) -> computes unsigned stroke distance |dist| - half_width
+f2 ii>i S L2 ~ < 0 #0 - #0 0 0 - 2 1
+
+# f3: sdf_gamma_blend(bg, fg, alpha) -> Porter-Duff integer blend (bg*(255-alpha) + fg*alpha)/255
+f3 iii>i S L3 ~ < 2 #0 #0 ~ > 2 #255 #255 2 / + * 0 - #255 3 * 1 3 #255
+
+# f4: sdf_box_dist(px, py, half_w, half_h) -> Manhattan/Chebyshev box distance approximation for rounded SDF panels
+f4 iiii>i S L4 - ~ < 0 #0 - #0 0 0 2 S L5 - ~ < 1 #0 - #0 1 1 3 S L6 ~ > 4 5 4 5 S L7 ~ < 4 5 4 5 ~ > 7 #0 + 6 / 7 #2 6

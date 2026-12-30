@@ -1,0 +1,22 @@
+# DitOS / src/security/os_crypto_vec.dt
+# Pure-Dit no_std deterministic integrity/MAC/nonce/constant-time verification helpers
+# Standalone ABI: f1..f5 (no '%' operator, balanced '~' branches)
+# NOTE: fnv1a_step uses bounded prime multiply+add mod 65521 (i32-safe placeholder);
+#       it is NOT a cryptographic hash or RFC-compliant FNV-1a vector.
+
+# f1: ct_eq(a, b) -> constant-time-style equality check returning 1 or 0
+f1 ii>i ~ = - 0 1 #0 #1 #0
+
+# f2: fnv1a_step(hash, byte) -> deterministic FNV-1a-style integer mixing step (i32-safe, mod 65521)
+f2 ii>i S L2 - 0 * / 0 #65521 #65521 S L2 ~ < 2 #0 + 2 #65521 2 S L3 - 1 * / 1 #256 #256 S L3 ~ < 3 #0 + 3 #256 3 S L4 + * + 2 3 #16777 #131 - 4 * / 4 #65521 #65521
+
+# f3: mac_check(expected, actual, epoch_ok) -> 1 only when epoch_ok==1 and expected==actual
+f3 iii>i ~ = 2 #1 ~ = - 0 1 #0 #1 #0 #0
+
+# f4: nonce_new(prev_nonce) -> monotonic anti-replay nonce increment (returns prev_nonce+1, -1 on negative or i32 max)
+f4 i>i ~ < 0 #0 #-1 ~ = 0 #2147483647 #-1 + 0 #1
+
+# f5: tls_state_next(state, event) -> deterministic TLS 1.3 handshake FSM
+# States: 0=IDLE, 1=CLIENT_HELLO, 2=SERVER_HELLO, 3=ESTABLISHED
+# Events: 0=NOOP (stay in valid state), 1=send ClientHello, 2=recv ServerHello, 3=finish handshake; else -1
+f5 ii>i ~ < 0 #0 #-1 ~ > 0 #3 #-1 ~ = 1 #0 0 ~ = 0 #0 ~ = 1 #1 #1 #-1 ~ = 0 #1 ~ = 1 #2 #2 #-1 ~ = 0 #2 ~ = 1 #3 #3 #-1 #-1

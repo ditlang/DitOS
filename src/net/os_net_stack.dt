@@ -1,0 +1,18 @@
+# DitOS / src/net/os_net_stack.dt
+# Pure-Dit no_std ARP/IPv4/UDP/TCP packet framing & checksum helpers
+# Standalone ABI: f1..f5 (no '%' operator, balanced '~' branches)
+
+# f1: net_fold16(sum) -> folds 32-bit accumulator into 16-bit one's complement sum
+f1 i>i S L1 + - 0 * / 0 #65536 #65536 / 0 #65536 S L2 ~ > 1 #65535 + - 1 * / 1 #65536 #65536 / 1 #65536 1 - #65535 2
+
+# f2: net_ip_hdr_ok(version_ihl, total_len, min_len) -> 1 if IPv4 ver==4, IHL>=5, total_len>=20, total_len>=min_len
+f2 iii>i ~ = / 0 #16 #4 ~ < - 0 * / 0 #16 #16 #5 #0 ~ < 1 #20 #0 ~ < 1 2 #0 #1 #0
+
+# f3: net_udp_len_ok(udp_len, payload_cap) -> 1 if udp_len >= 8 and udp_len <= payload_cap
+f3 ii>i ~ < 0 #8 #0 ~ > 0 1 #0 #1
+
+# f4: net_tcp_next_seq(seq, payload_len, syn_or_fin) -> computes next TCP sequence number
+f4 iii>i S L3 ~ < 1 #0 #0 1 S L4 ~ = 2 #0 #0 #1 + + 0 3 4
+
+# f5: net_arp_match(target_ip, local_ip, op) -> 1 if ARP request (op==1) matches local_ip
+f5 iii>i ~ = 2 #1 ~ = 0 1 #1 #0 #0

@@ -1,0 +1,20 @@
+# DitOS / src/kernel/os_mmu_hw.dt
+# Pure-Dit no_std Sv32/Sv39 page table entry (PTE) & syscall ABI validator
+# Standalone ABI: f1..f5 (max 4 params each, no '%' operator)
+# PTE low flag bits: 1=V(Valid), 2=R(Read), 4=W(Write), 8=X(Exec), 16=U(User)
+# Mod identity used throughout: a mod b = - a * / a b b
+
+# f1: pte_pack(ppn, flags) -> packs simplified PTE (ppn * 1024 + (flags mod 1024))
+f1 ii>i ~ < 1 #0 * 0 #1024 + * 0 #1024 - 1 * / 1 #1024 #1024
+
+# f2: pte_valid(pte) -> 1 if bit 0 (V) is set else 0
+f2 i>i ~ < 0 #0 #0 - 0 * / 0 #2 #2
+
+# f3: pte_check_perm(flags, req_mask) -> 1 if V=1 and all requested R/W/X/U bits are set, else 0
+f3 ii>i S L2 #1 S ~ < 0 #0 L2 #0 #0 S ~ < 1 #0 L2 #0 #0 S ~ = - 0 * / 0 #2 #2 #0 L2 #0 #0 S L3 / 1 #2 S L4 / 0 #2 S ~ = - 3 * / 3 #2 #2 #1 ~ = - 4 * / 4 #2 #2 #0 L2 #0 #0 #0 S L3 / 1 #4 S L4 / 0 #4 S ~ = - 3 * / 3 #2 #2 #1 ~ = - 4 * / 4 #2 #2 #0 L2 #0 #0 #0 S L3 / 1 #8 S L4 / 0 #8 S ~ = - 3 * / 3 #2 #2 #1 ~ = - 4 * / 4 #2 #2 #0 L2 #0 #0 #0 S L3 / 1 #16 S L4 / 0 #16 S ~ = - 3 * / 3 #2 #2 #1 ~ = - 4 * / 4 #2 #2 #0 L2 #0 #0 #0 2
+
+# f4: va_to_vpn(va, page_size) -> extracts virtual page index (va / page_size), or -1 if invalid
+f4 ii>i ~ < 1 #1 #-1 ~ < 0 #0 #-1 / 0 1
+
+# f5: syscall_allowed(syscall_id, ring_mode) -> ring_mode: 0=user, 1=kernel; blocks >=100 in user mode
+f5 ii>i ~ < 0 #0 #0 ~ = 1 #1 #1 ~ = 1 #0 ~ < 0 #100 #1 #0 #0
