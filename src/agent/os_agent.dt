@@ -10,7 +10,7 @@
 f35 iii>i S L3 H#6 S [ 3 0 S [ + 3 #1 1 S [ + 3 #2 2 S [ + 3 #3 #0 S [ + 3 #4 #0 S [ + 3 #5 #0 3
 
 # f36: os_agent_can_exec(agent, req_risk) -> 1 if active and within risk policy
-f36 ii>i ~ = ] 0 #0 #0 #0 ~ > 1 ] + 0 #1 #0 #1
+f36 ii>i ~ = ] 0 #0 #0 ~ > 1 ] + 0 #1 #0 #1
 
 # f37: os_agent_dispatch(agent, req_risk, est_tokens) -> enforces policy + budget
 f37 iii>i ~ < 2 #0 S [ + 0 #5 + ] + 0 #5 #1 #0 ~ = c36 0 1 #0 S [ + 0 #5 + ] + 0 #5 #1 #0 S L3 + ] + 0 #3 2 ~ > 3 ] + 0 #2 S [ + 0 #5 + ] + 0 #5 #1 #0 S [ + 0 #3 3 S [ + 0 #4 + ] + 0 #4 #1 #1

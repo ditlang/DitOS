@@ -30,28 +30,37 @@ DitOS/
 │   ├── hal/
 │   │   └── os_hal.dt      # f25..f29: device profiles (IoT, Mobile, Tablet, Desktop, Mini PC)
 │   ├── ipc/
-│   │   └── os_ipc.dt      # f30..f33: bounded capability-checked message bus
+│   │   ├── os_ipc.dt            # f30..f33: bounded capability-checked message bus
+│   │   └── os_cap.dt            # f55..f58: capability token bitmask & tool mapping
+│   ├── fs/
+│   │   └── os_vfs.dt            # f51..f54: in-memory VFS quota & file accounting
 │   ├── agent/
-│   │   ├── os_agent.dt        # f35..f40: native AI agent policy, risk tiers & token budget
-│   │   └── os_agent_proto.dt  # f46..f49: IPC v1 tool-calling frame codec & validator
+│   │   ├── os_agent.dt          # f35..f40: native AI agent policy, risk tiers & token budget
+│   │   ├── os_agent_proto.dt    # f46..f49: IPC v1 tool-calling frame codec & validator
+│   │   └── os_agent_dispatch.dt # f59..f61: tool-calling dispatcher (proto + caps + policy)
 │   └── shell/
-│       └── os_shell.dt        # f42..f45: adaptive shell selector (Headless / DitNative / DitDesktop)
+│       └── os_shell.dt          # f42..f45: adaptive shell selector (Headless / DitNative / DitDesktop)
 ├── boot/
-│   ├── boot_kernel.dt         # Freestanding no_std boot entrypoint (dit embedded)
-│   ├── arm64/start.S          # AArch64 boot stub
-│   ├── riscv/start.S          # RISC-V boot stub
-│   ├── x86_64/start.S         # x86_64 boot stub
-│   ├── linker/                # Minimal linker scripts (arm64, riscv, x86_64)
+│   ├── boot_kernel.dt           # Freestanding no_std boot entrypoint (dit embedded)
+│   ├── uart_demo.dt             # Freestanding pure-Dit UART banner ("DitOS booted\r\n")
+│   ├── arm64/                   # AArch64 boot & PL011 UART demo stubs
+│   ├── riscv/                   # RISC-V boot & NS16550 UART demo stubs
+│   ├── x86_64/start.S           # x86_64 boot stub
+│   ├── linker/                  # Minimal linker scripts (arm64, riscv, x86_64)
 │   └── README.md
+├── tools/
+│   ├── test_linux.sh            # Linux native test runner (Dit ditc.ll + clang)
+│   └── qemu_uart_demo.sh        # ARM64 / RISC-V UART boot demo builder
+├── .github/workflows/ci.yml     # Automated CI (check, 77/77 tests, sim, no_std & UART builds)
 ├── examples/
-│   └── boot_sim.dt            # Minimal boot + AI agent dispatch simulation
+│   └── boot_sim.dt              # Minimal boot + AI agent dispatch simulation
 ├── tests/
-│   └── core_test.dt           # 58/58 deterministic pure-Dit assertions
+│   └── core_test.dt             # 77/77 deterministic pure-Dit assertions
 ├── docs/
-│   ├── ARCHITECTURE.md        # Architecture diagram & design principles
-│   └── AGENT_PROTOCOL.md      # AI Agent IPC v1 tool-calling protocol spec
-├── SPEC.md                    # v0.1.0-alpha module, profile & agent specification
-└── ditos                      # Helper CLI (check, build-boot, test, sim, info)
+│   ├── ARCHITECTURE.md          # Architecture diagram & design principles
+│   └── AGENT_PROTOCOL.md        # AI Agent IPC v1 tool-calling protocol spec
+├── SPEC.md                      # v0.1.0-alpha module, profile & agent specification
+└── ditos                        # Helper CLI (check, build-boot, test, sim, info)
 ```
 
 ## Quickstart
@@ -60,14 +69,18 @@ DitOS/
 # Check pure-Dit modules
 ./ditos check
 
-# Build freestanding boot_kernel.o via dit embedded (host|rv32imc|thumbv6m|thumbv7em)
-./ditos build-boot host
-
-# Run deterministic 58/58 assertion suite (requires native Dit binary)
+# Run deterministic 77/77 assertion suite (uses native Dit or Linux ditc.ll + clang)
 ./ditos test
 
 # Run boot & AI agent dispatch simulation
 ./ditos sim
+
+# Build freestanding boot_kernel.o via dit embedded (host|rv32imc|thumbv6m|thumbv7em)
+./ditos build-boot host
+
+# Build ARM64 / RISC-V QEMU UART boot demo objects
+./tools/qemu_uart_demo.sh arm64
+./tools/qemu_uart_demo.sh riscv
 
 # Show OS summary
 ./ditos info
@@ -78,15 +91,18 @@ DitOS/
 - [x] Repository scaffold & ecosystem conventions (`MIT OR Apache-2.0`)
 - [x] Pure-Dit microkernel core (`os_core.dt`, `os_sched.dt`, `os_mem.dt`)
 - [x] Universal HAL device profiles (`IoT`, `Mobile`, `Tablet`, `Desktop`, `Mini PC`)
-- [x] Bounded capability-checked IPC bus (`os_ipc.dt`)
+- [x] Bounded capability-checked IPC bus (`os_ipc.dt`) & capability tokens (`os_cap.dt`)
+- [x] Pure-Dit in-memory Virtual Filesystem quota table (`os_vfs.dt`)
 - [x] Native AI Agent policy & token-budget runtime (`os_agent.dt`)
 - [x] AI Agent IPC `v1` tool-calling protocol (`os_agent_proto.dt`, `docs/AGENT_PROTOCOL.md`)
+- [x] AI Agent tool-calling dispatcher (`os_agent_dispatch.dt`)
 - [x] Adaptive shell selector (`HeadlessCLI`, `DitNative`, `DitDesktop`)
-- [x] Freestanding boot stubs (`ARM64`, `RISC-V`, `x86_64`) & `dit embedded` boot kernel (`boot/`)
-- [x] 58-assertion deterministic test suite (`tests/core_test.dt`) & boot simulation (`examples/boot_sim.dt`)
-- [ ] Virtual filesystem (VFS) & driver capability sandboxing
+- [x] Freestanding boot stubs (`ARM64`, `RISC-V`, `x86_64`) & pure-Dit UART boot demo (`boot/`)
+- [x] Linux native test runner (`tools/test_linux.sh`) with **77/77** passing assertions
+- [x] GitHub Actions CI workflow (`.github/workflows/ci.yml`)
+- [ ] Full QEMU cross-linked ELF boot images (`arm64`, `riscv`, `x86_64`)
 - [ ] AI Agent local SLM / remote LLM host adapter & live HUD bridge
-- [ ] QEMU demo images for IoT, Mobile, Tablet, Desktop, and Mini PC
+- [ ] Hardware drivers & MMU/user-space isolation
 
 ## License
 

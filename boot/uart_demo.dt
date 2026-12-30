@@ -1,0 +1,10 @@
+# DitOS / boot/uart_demo.dt
+# Freestanding no_std UART boot demo written purely in Dit (zero imports, zero libc, zero heap)
+# Used by ARM64 (PL011 @ 0x09000000) and RISC-V (NS16550 @ 0x10000000) QEMU boot demos.
+# Function IDs: f0..f1
+
+# f0: ditos_uart_boot(profile) -> validates profile (0..4) and returns packed boot code
+f0 i>i ~ < 0 #0 #-1 ~ > 0 #4 #-1 ~ = 0 #0 #0 ~ = 0 #1 #11 ~ = 0 #2 #22 ~ = 0 #3 #33 #43
+
+# f1: ditos_uart_banner_byte(index) -> ASCII byte of "DitOS booted\r\n", or 0 at end
+f1 i>i ~ = 0 #0 #68 ~ = 0 #1 #105 ~ = 0 #2 #116 ~ = 0 #3 #79 ~ = 0 #4 #83 ~ = 0 #5 #32 ~ = 0 #6 #98 ~ = 0 #7 #111 ~ = 0 #8 #111 ~ = 0 #9 #116 ~ = 0 #10 #101 ~ = 0 #11 #100 ~ = 0 #12 #13 ~ = 0 #13 #10 #0

@@ -1,0 +1,15 @@
+# DitOS / src/agent/os_agent_dispatch.dt
+# Pure-Dit AI Agent tool-calling dispatcher bridging proto, capability tokens & policy guard
+# Depends on: src/agent/os_agent.dt (f35..f40), src/agent/os_agent_proto.dt (f46..f49), src/ipc/os_cap.dt (f55..f58)
+# Function IDs: f59..f61
+
+# f59: os_tool_risk(tool_id) -> risk tier (0=readonly, 1=safe_write, 2=system), else -1
+f59 i>i ~ < 0 #1 #-1 ~ > 0 #8 #-1 ~ < 0 #4 #0 ~ < 0 #7 #1 #2
+
+# f60: os_agent_dispatch_tool(agent, cap_mask, tool_id, est_tokens)
+# Returns: 0=OK (dispatched), 3=BAD_TYPE, 4=RISK_DENIED, 5=BUDGET_EXCEEDED
+f60 iiii>i S L4 c59 2 ~ < 4 #0 #3 S L5 c58 2 S L6 ~ > 5 #0 c55 1 5 #1 ~ = 6 #0 #4 ~ = c36 0 4 #0 #4 ~ > + ] + 0 #3 3 ] + 0 #2 #5 ~ = c37 0 4 3 #1 #0 #4
+
+# f61: os_agent_exec_frame(agent, cap_mask, packed_header)
+# Evaluates a packed IPC v1 frame header -> returns 2=ALLOW or 3=DENY
+f61 iii>i ~ = c48 2 #1 ~ = c36 0 c49 2 #1 #2 #3 #3

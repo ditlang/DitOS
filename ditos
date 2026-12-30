@@ -30,7 +30,8 @@ case "$cmd" in
       python3 "$DIT_DIR/tools/dit_ir.py" --check "$ROOT/src/shell/os_shell.dt"
       python3 "$DIT_DIR/tools/dit_ir.py" --check "$ROOT/src/agent/os_agent_proto.dt"
       python3 "$DIT_DIR/tools/dit_ir.py" --check "$ROOT/boot/boot_kernel.dt"
-      echo "note: full multi-module check requires native Dit binary ($DIT_DIR/build/dit)"
+      python3 "$DIT_DIR/tools/dit_ir.py" --check "$ROOT/boot/uart_demo.dt"
+      echo "note: full multi-module check runs via ./ditos test (tools/test_linux.sh)"
     fi
     ;;
   build-boot)
@@ -44,8 +45,7 @@ case "$cmd" in
       "$DIT_BIN" compile "$ROOT/tests/core_test.dt" "$ROOT/build/core_test"
       "$ROOT/build/core_test"
     else
-      echo "error: native Dit binary required to execute tests/core_test.dt" >&2
-      exit 1
+      "$ROOT/tools/test_linux.sh" "$ROOT/tests/core_test.dt"
     fi
     ;;
   sim)
@@ -54,8 +54,7 @@ case "$cmd" in
       "$DIT_BIN" compile "$ROOT/examples/boot_sim.dt" "$ROOT/build/boot_sim"
       "$ROOT/build/boot_sim"
     else
-      echo "error: native Dit binary required to execute examples/boot_sim.dt" >&2
-      exit 1
+      "$ROOT/tools/test_linux.sh" "$ROOT/examples/boot_sim.dt"
     fi
     ;;
   info)
@@ -63,8 +62,9 @@ case "$cmd" in
 DitOS v0.1.0-alpha
 Language : Dit (ditlang/Dit)
 Targets  : IoT (0) | Mobile (1) | Tablet (2) | Desktop (3) | Mini PC (4)
-AI Agent : Native policy-guarded runtime + IPC v1 protocol (src/agent/)
-Boot     : Freestanding boot_kernel.dt + ARM64 / RISC-V / x86_64 stubs (boot/)
+AI Agent : Native policy-guarded runtime + IPC v1 protocol + dispatcher (src/agent/)
+VFS/Caps : Pure-Dit VFS quota table (src/fs/) + capability tokens (src/ipc/)
+Boot     : Freestanding boot_kernel.dt + UART demo + ARM64 / RISC-V / x86_64 stubs (boot/)
 EOF
     ;;
   help|*)
@@ -74,7 +74,7 @@ Usage: ./ditos <command>
 Commands:
   check               Check DitOS pure-Dit modules
   build-boot [target] Build freestanding boot_kernel.o (host|rv32imc|thumbv6m|thumbv7em)
-  test                Compile and run 58/58 deterministic pure-Dit assertions
+  test                Compile and run 77/77 deterministic pure-Dit assertions
   sim                 Compile and run boot + AI agent dispatch simulation
   info                Print DitOS version, target profiles, and subsystem summary
   help                Show this help message

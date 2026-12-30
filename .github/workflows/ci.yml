@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  ditos-ci:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout DitOS
+        uses: actions/checkout@v4
+        with:
+          path: DitOS
+
+      - name: Checkout Dit compiler
+        uses: actions/checkout@v4
+        with:
+          repository: ditlang/Dit
+          path: Dit
+
+      - name: Install toolchain
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang python3
+
+      - name: Static check pure-Dit modules
+        working-directory: DitOS
+        run: ./ditos check
+
+      - name: Run 77/77 pure-Dit assertion suite (Linux ditc + clang)
+        working-directory: DitOS
+        run: ./tools/test_linux.sh tests/core_test.dt
+
+      - name: Run boot & AI agent simulation
+        working-directory: DitOS
+        run: ./tools/test_linux.sh examples/boot_sim.dt
+
+      - name: Build freestanding no_std boot objects
+        working-directory: DitOS
+        run: |
+          ./ditos build-boot host
+          ./ditos build-boot rv32imc
+
+      - name: Build ARM64 & RISC-V QEMU UART demo objects
+        working-directory: DitOS
+        run: |
+          ./tools/qemu_uart_demo.sh arm64
+          ./tools/qemu_uart_demo.sh riscv

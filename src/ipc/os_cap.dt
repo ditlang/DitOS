@@ -1,0 +1,16 @@
+# DitOS / src/ipc/os_cap.dt
+# Pure-Dit capability token bitmask helpers & tool-to-capability mapping
+# Capability bits: 1=FS_READ, 2=FS_WRITE, 4=SENSOR, 8=NOTIFY, 16=NET, 32=SYSTEM
+# Function IDs: f55..f58
+
+# f55: os_cap_has(mask, bit) -> 1 if capability bit is set in mask, else 0
+f55 ii>i ~ < 1 #1 #0 S L2 / 0 1 ~ = - 2 * / 2 #2 #2 #1 #1 #0
+
+# f56: os_cap_grant(mask, bit) -> returns mask with capability bit granted
+f56 ii>i ~ = c55 0 1 #0 + 0 1 0
+
+# f57: os_cap_revoke(mask, bit) -> returns mask with capability bit revoked
+f57 ii>i ~ = c55 0 1 #1 - 0 1 0
+
+# f58: os_cap_for_tool(tool_id) -> required capability bit for tool ID (1..8), else -1
+f58 i>i ~ = 0 #1 #0 ~ = 0 #2 #4 ~ = 0 #3 #1 ~ = 0 #4 #2 ~ = 0 #5 #8 ~ = 0 #6 #16 ~ = 0 #7 #32 ~ = 0 #8 #32 #-1
