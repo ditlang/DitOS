@@ -1,0 +1,14 @@
+# DitOS / boot/boot_kernel.dt
+# Freestanding no_std boot kernel module (zero imports, zero OS syscalls, zero malloc)
+# Compiles via: sh ../Dit/tools/dit-embedded.sh <thumbv6m|thumbv7em|rv32imc|host> boot/boot_kernel.dt build/boot_kernel.o
+# Function IDs: f0..f2
+
+# f0: ditos_boot_entry(profile) -> validates HAL profile (0..4) and returns
+#     packed boot result: profile * 10 + default_shell_mode, or -1 if invalid
+f0 i>i ~ < 0 #0 #-1 ~ > 0 #4 #-1 ~ = 0 #0 #0 ~ = 0 #1 #11 ~ = 0 #2 #22 ~ = 0 #3 #33 #43
+
+# f1: ditos_irq_tick(cur_tick, interval) -> 1 if preemption tick reached, else 0
+f1 ii>i ~ < 1 #1 #0 ~ = - 0 * / 0 1 1 #0 #1 #0
+
+# f2: ditos_boot_ram_ok(profile, avail_mb) -> 1 if RAM meets profile baseline, else 0
+f2 ii>i ~ < 0 #0 #0 ~ > 0 #4 #0 ~ = 0 #0 ~ < 1 #1 #0 #1 ~ = 0 #1 ~ < 1 #2048 #0 #1 ~ < 1 #4096 #0 #1

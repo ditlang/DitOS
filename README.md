@@ -32,17 +32,26 @@ DitOS/
 │   ├── ipc/
 │   │   └── os_ipc.dt      # f30..f33: bounded capability-checked message bus
 │   ├── agent/
-│   │   └── os_agent.dt    # f35..f40: native AI agent policy, risk tiers & token budget
+│   │   ├── os_agent.dt        # f35..f40: native AI agent policy, risk tiers & token budget
+│   │   └── os_agent_proto.dt  # f46..f49: IPC v1 tool-calling frame codec & validator
 │   └── shell/
-│       └── os_shell.dt    # f42..f45: adaptive shell selector (Headless / DitNative / DitDesktop)
+│       └── os_shell.dt        # f42..f45: adaptive shell selector (Headless / DitNative / DitDesktop)
+├── boot/
+│   ├── boot_kernel.dt         # Freestanding no_std boot entrypoint (dit embedded)
+│   ├── arm64/start.S          # AArch64 boot stub
+│   ├── riscv/start.S          # RISC-V boot stub
+│   ├── x86_64/start.S         # x86_64 boot stub
+│   ├── linker/                # Minimal linker scripts (arm64, riscv, x86_64)
+│   └── README.md
 ├── examples/
-│   └── boot_sim.dt        # Minimal boot + AI agent dispatch simulation
+│   └── boot_sim.dt            # Minimal boot + AI agent dispatch simulation
 ├── tests/
-│   └── core_test.dt       # 52/52 deterministic pure-Dit assertions
+│   └── core_test.dt           # 58/58 deterministic pure-Dit assertions
 ├── docs/
-│   └── ARCHITECTURE.md    # Architecture diagram & design principles
-├── SPEC.md                # v0.1.0-alpha module, profile & agent specification
-└── ditos                  # Helper CLI (check, test, sim, info)
+│   ├── ARCHITECTURE.md        # Architecture diagram & design principles
+│   └── AGENT_PROTOCOL.md      # AI Agent IPC v1 tool-calling protocol spec
+├── SPEC.md                    # v0.1.0-alpha module, profile & agent specification
+└── ditos                      # Helper CLI (check, build-boot, test, sim, info)
 ```
 
 ## Quickstart
@@ -51,7 +60,10 @@ DitOS/
 # Check pure-Dit modules
 ./ditos check
 
-# Run deterministic 52/52 assertion suite (requires native Dit binary)
+# Build freestanding boot_kernel.o via dit embedded (host|rv32imc|thumbv6m|thumbv7em)
+./ditos build-boot host
+
+# Run deterministic 58/58 assertion suite (requires native Dit binary)
 ./ditos test
 
 # Run boot & AI agent dispatch simulation
@@ -68,11 +80,12 @@ DitOS/
 - [x] Universal HAL device profiles (`IoT`, `Mobile`, `Tablet`, `Desktop`, `Mini PC`)
 - [x] Bounded capability-checked IPC bus (`os_ipc.dt`)
 - [x] Native AI Agent policy & token-budget runtime (`os_agent.dt`)
+- [x] AI Agent IPC `v1` tool-calling protocol (`os_agent_proto.dt`, `docs/AGENT_PROTOCOL.md`)
 - [x] Adaptive shell selector (`HeadlessCLI`, `DitNative`, `DitDesktop`)
-- [x] 52-assertion deterministic test suite (`tests/core_test.dt`) & boot simulation (`examples/boot_sim.dt`)
-- [ ] Freestanding boot stubs (`ARM64`, `RISC-V`, `x86_64`) via `dit embedded`
+- [x] Freestanding boot stubs (`ARM64`, `RISC-V`, `x86_64`) & `dit embedded` boot kernel (`boot/`)
+- [x] 58-assertion deterministic test suite (`tests/core_test.dt`) & boot simulation (`examples/boot_sim.dt`)
 - [ ] Virtual filesystem (VFS) & driver capability sandboxing
-- [ ] AI Agent tool registry, local SLM / remote LLM adapter & IPC bridge
+- [ ] AI Agent local SLM / remote LLM host adapter & live HUD bridge
 - [ ] QEMU demo images for IoT, Mobile, Tablet, Desktop, and Mini PC
 
 ## License

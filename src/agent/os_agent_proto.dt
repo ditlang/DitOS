@@ -1,0 +1,20 @@
+# DitOS / src/agent/os_agent_proto.dt
+# Pure-Dit IPC tool-calling frame codec & validation for the native AI Agent
+# Magic: 17473 (0x4441 = "DA" for DitOS Agent)
+# Version: 1
+# Message types: 1=REQUEST, 2=ALLOW, 3=DENY, 4=RESULT, 5=ERROR, 6=CANCEL
+# Error codes:   0=OK, 1=BAD_MAGIC, 2=BAD_VERSION, 3=BAD_TYPE
+# Function IDs:  f46..f49
+
+# f46: os_proto_validate(magic, version, msg_type) -> 0 if valid, else error code
+f46 iii>i ~ = 0 #17473 ~ = 1 #1 ~ < 2 #1 #3 ~ > 2 #6 #3 #0 #2 #1
+
+# f47: os_proto_pack_header(msg_type, risk_level, tool_id) -> packed 32-bit header
+#      layout: msg_type * 65536 + risk_level * 4096 + tool_id
+f47 iii>i + + * 0 #65536 * 1 #4096 2
+
+# f48: os_proto_unpack_type(header) -> extracts msg_type from packed header
+f48 i>i / 0 #65536
+
+# f49: os_proto_unpack_risk(header) -> extracts risk_level from packed header
+f49 i>i / - 0 * / 0 #65536 #65536 #4096

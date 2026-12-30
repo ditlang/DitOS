@@ -28,8 +28,15 @@ case "$cmd" in
       # Subset check via dit_ir.py when native macOS binary is unavailable
       python3 "$DIT_DIR/tools/dit_ir.py" --check "$ROOT/src/hal/os_hal.dt"
       python3 "$DIT_DIR/tools/dit_ir.py" --check "$ROOT/src/shell/os_shell.dt"
+      python3 "$DIT_DIR/tools/dit_ir.py" --check "$ROOT/src/agent/os_agent_proto.dt"
+      python3 "$DIT_DIR/tools/dit_ir.py" --check "$ROOT/boot/boot_kernel.dt"
       echo "note: full multi-module check requires native Dit binary ($DIT_DIR/build/dit)"
     fi
+    ;;
+  build-boot)
+    target="${2:-host}"
+    mkdir -p "$ROOT/build"
+    sh "$DIT_DIR/tools/dit-embedded.sh" "$target" "$ROOT/boot/boot_kernel.dt" "$ROOT/build/boot_kernel.o"
     ;;
   test)
     if [[ -x "$DIT_BIN" ]] && [[ -f "$DIT_DIR/build/dit" ]]; then
@@ -56,7 +63,8 @@ case "$cmd" in
 DitOS v0.1.0-alpha
 Language : Dit (ditlang/Dit)
 Targets  : IoT (0) | Mobile (1) | Tablet (2) | Desktop (3) | Mini PC (4)
-AI Agent : Native policy-guarded runtime (src/agent/os_agent.dt)
+AI Agent : Native policy-guarded runtime + IPC v1 protocol (src/agent/)
+Boot     : Freestanding boot_kernel.dt + ARM64 / RISC-V / x86_64 stubs (boot/)
 EOF
     ;;
   help|*)
@@ -64,11 +72,12 @@ EOF
 Usage: ./ditos <command>
 
 Commands:
-  check   Check DitOS pure-Dit modules
-  test    Compile and run 52/52 deterministic pure-Dit assertions
-  sim     Compile and run boot + AI agent dispatch simulation
-  info    Print DitOS version, target profiles, and subsystem summary
-  help    Show this help message
+  check               Check DitOS pure-Dit modules
+  build-boot [target] Build freestanding boot_kernel.o (host|rv32imc|thumbv6m|thumbv7em)
+  test                Compile and run 58/58 deterministic pure-Dit assertions
+  sim                 Compile and run boot + AI agent dispatch simulation
+  info                Print DitOS version, target profiles, and subsystem summary
+  help                Show this help message
 EOF
     ;;
 esac
