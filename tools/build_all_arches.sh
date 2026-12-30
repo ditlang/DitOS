@@ -15,7 +15,7 @@ fi
 # Emit architecture-independent LLVM IR from pure-Dit kernel once
 RAW_LL="$OUT_DIR/ditos_mvp_raw.ll"
 NOSTD_LL="$OUT_DIR/ditos_mvp_nostd.ll"
-SLOTS="${SLOTS:-256}"
+SLOTS="${SLOTS:-192}"
 sed '/^[[:space:]]*#/d' "$ROOT/kernel/ditos_mvp.dt" | "$DITC" > "$RAW_LL"
 sed "s/4096/${SLOTS}/g" "$DIT_DIR/compiler/dit_nostd.ll" > "$NOSTD_LL"
 awk '

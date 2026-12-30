@@ -12,7 +12,7 @@ if [[ ! -x "$DITC" ]]; then
   clang -O3 -Wno-override-module -x ir "$DIT_DIR/compiler/ditc.ll" -o "$DITC"
 fi
 
-SLOTS="${SLOTS:-256}"
+SLOTS="${SLOTS:-192}"
 sed '/^[[:space:]]*#/d' "$ROOT/kernel/ditos_mvp.dt" | "$DITC" > "$OUT_DIR/mvp_arm64_raw.ll"
 sed "s/4096/${SLOTS}/g" "$DIT_DIR/compiler/dit_nostd.ll" > "$OUT_DIR/mvp_arm64_nostd.ll"
 awk '

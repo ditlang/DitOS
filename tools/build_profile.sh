@@ -168,7 +168,7 @@ PY
 )
 
 "$DITC" < "$COMBINED_DT" > "$RAW_LL"
-sed "s/4096/${SLOTS}/g" "$DIT_DIR/compiler/dit_nostd.ll" > "$NOSTD_LL"
+sed -e "s/4096/${SLOTS}/g" -e "s/alwaysinline/noinline/g" "$DIT_DIR/compiler/dit_nostd.ll" > "$NOSTD_LL"
 awk '
   /^define i32 @dit_f[0-9]+/ { keep=1 }
   keep { gsub(/, !tbaa ![0-9]+/, ""); print }
