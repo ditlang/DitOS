@@ -1,6 +1,6 @@
 # DitOS
 
-An AI-native, universal microkernel operating system written in **[Dit](https://github.com/ditlang/Dit)** — designed to run across **IoT**, **mobile**, **tablet**, **desktop**, and **mini PC** devices from a single ultra-compact, deterministic core.
+An AI-native, bare-metal microkernel operating system written in **[Dit](https://github.com/ditlang/Dit)** — designed for **IoT**, **mobile**, **tablet**, **desktop**, and **mini PC** devices across **RISC-V**, **ARM64**, and **x86_64** (zero Linux, zero libc).
 
 ## Vision
 
