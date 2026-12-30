@@ -117,6 +117,10 @@ MOD_FILES = {
     "virtq":          "src/drivers/os_virtq.dt",
     "power":          "src/kernel/os_power.dt",
     "sec":            "src/security/os_sec.dt",
+    "http":           "src/net/os_http.dt",
+    "tls":            "src/security/os_tls_state.dt",
+    "agent_llm":      "src/agent/os_agent_llm.dt",
+    "hw_cfg":         "src/kernel/os_hw_cfg.dt",
 }
 
 DEPS = {

@@ -1,0 +1,17 @@
+# DitOS / src/net/os_http.dt
+# Pure-Dit minimal HTTP/1.1 request classifier & response status mapping
+# Methods: 1=GET, 2=POST, 0=unknown
+# Routes:  1=/health, 2=/status, 3=/agent, 0=not_found
+# Function IDs: f105..f108
+
+# f105: os_http_method(b0, b1) -> 1=GET ('G','E'), 2=POST ('P','O'), 0=unknown
+f105 ii>i ~ = 0 #71 ~ = 1 #69 #1 #0 ~ = 0 #80 ~ = 1 #79 #2 #0 #0
+
+# f106: os_http_route(c0, c1) -> path[1..2] classifier: 'he'->/health(1), 'st'->/status(2), 'ag'->/agent(3)
+f106 ii>i ~ = 0 #104 ~ = 1 #101 #1 #0 ~ = 0 #115 ~ = 1 #116 #2 #0 ~ = 0 #97 ~ = 1 #103 #3 #0 #0
+
+# f107: os_http_status(method, route) -> HTTP status code (200/400/404)
+f107 ii>i ~ = 0 #0 #400 ~ = 1 #0 #404 #200
+
+# f108: os_http_body_ok(content_len, max_len) -> 1 if 0 <= content_len <= max_len
+f108 ii>i ~ < 0 #0 #0 ~ > 0 1 #0 #1

@@ -1,0 +1,17 @@
+# DitOS / src/security/os_tls_state.dt
+# Pure-Dit TLS 1.3 handshake state machine & monotonic anti-replay guard
+# States: 0=INIT, 1=CLIENT_HELLO, 2=SERVER_HELLO, 3=KEYS_DERIVED, 4=ESTABLISHED, 5=CLOSED, 6=ALERT
+# Function IDs: f109..f112
+
+# f109: os_tls_new() -> allocates TLS session state
+# Layout: [0]=state(0), [1]=last_rx_seq(0), [2]=tx_seq(0), [3]=replay_drops(0), [4]=ok_records(0)
+f109 >i S L1 H#5 S [ 1 #0 S [ + 1 #1 #0 S [ + 1 #2 #0 S [ + 1 #3 #0 S [ + 1 #4 #0 1
+
+# f110: os_tls_advance(tls, next_state) -> allows strictly monotonic handshake 0->1->2->3->4, else ALERT(6)
+f110 ii>i S L2 ] 0 ~ = 1 + 2 #1 ~ < 1 #5 S [ 0 1 1 S [ 0 #6 #-1 S [ 0 #6 #-1
+
+# f111: os_tls_accept_seq(tls, seq) -> accepts strictly increasing record seq in ESTABLISHED(4)
+f111 ii>i ~ = ] 0 #4 ~ > 1 ] + 0 #1 S [ + 0 #1 1 S [ + 0 #4 + ] + 0 #4 #1 #1 S [ + 0 #3 + ] + 0 #3 #1 #0 #0
+
+# f112: os_tls_replay_drops(tls) -> returns count of rejected replayed/out-of-order records
+f112 i>i ] + 0 #3

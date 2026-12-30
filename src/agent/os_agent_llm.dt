@@ -1,0 +1,20 @@
+# DitOS / src/agent/os_agent_llm.dt
+# Pure-Dit generative SLM/LLM host bridge state machine (streaming, context window & offline fallback)
+# Backends: 0=LOCAL_INTENT (offline), 1=LOCAL_SLM (on-device), 2=REMOTE_LLM (network)
+# Function IDs: f113..f117
+
+# f113: os_llm_new(backend, ctx_limit) -> allocates LLM bridge session
+# Layout: [0]=backend, [1]=ctx_limit, [2]=ctx_used(0), [3]=chunks(0), [4]=fallbacks(0)
+f113 ii>i S L2 H#5 S [ 2 0 S [ + 2 #1 1 S [ + 2 #2 #0 S [ + 2 #3 #0 S [ + 2 #4 #0 2
+
+# f114: os_llm_select_backend(llm, net_online) -> auto-falls back to LOCAL_INTENT(0) when offline
+f114 ii>i S L2 ] 0 ~ = 2 #2 ~ = 1 #0 S [ + 0 #4 + ] + 0 #4 #1 #0 #2 2
+
+# f115: os_llm_consume_tokens(llm, n_tokens) -> tracks context window budget, 1 if ok else 0
+f115 ii>i ~ < 1 #1 #0 S L2 + ] + 0 #2 1 ~ > 2 ] + 0 #1 #0 S [ + 0 #2 2 #1
+
+# f116: os_llm_push_chunk(llm) -> increments streaming response chunk counter
+f116 i>i S L1 + ] + 0 #3 #1 S [ + 0 #3 1 1
+
+# f117: os_llm_fallbacks(llm) -> returns count of offline fallback events
+f117 i>i ] + 0 #4
