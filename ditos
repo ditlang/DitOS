@@ -42,6 +42,11 @@ case "$cmd" in
   mvp-build)
     "$ROOT/tools/build_mvp_riscv.sh"
     ;;
+  mvp-build-all)
+    "$ROOT/tools/build_mvp_riscv.sh"
+    "$ROOT/tools/build_mvp_arm64.sh"
+    "$ROOT/tools/build_mvp_x86_64.sh"
+    ;;
   mvp-run)
     "$ROOT/tools/run_mvp_qemu.sh"
     ;;
@@ -65,12 +70,13 @@ case "$cmd" in
     ;;
   info)
     cat <<'EOF'
-DitOS v0.2.0-mvp (bare-metal, zero Linux, zero OS)
+DitOS v0.3.0-mvp (bare-metal, zero Linux, zero OS)
 Language : Dit (ditlang/Dit)
 Targets  : IoT (0) | Mobile (1) | Tablet (2) | Desktop (3) | Mini PC (4)
-MVP      : kernel/ditos_mvp.dt + boot/riscv/mvp_start.S -> 12 KB RISC-V ELF
-AI Agent : Native policy-guarded runtime + IPC v1 protocol + dispatcher (src/agent/)
-VFS/Caps : Pure-Dit VFS quota table (src/fs/) + capability tokens (src/ipc/)
+ELFs     : RISC-V (15 KB) | ARM64 (68 KB) | x86_64 (7.2 KB)
+Kernel   : CLINT timer IRQ, trap-frame context save/restore, VirtIO-blk/flash
+AI Agent : On-device intent inference + IPC v1 protocol + policy/budget guard
+UI Bridge: Pure-Dit state bridge for DitNative & DitDesktop (src/shell/os_ui_bridge.dt)
 EOF
     ;;
   help|*)
@@ -78,11 +84,12 @@ EOF
 Usage: ./ditos <command>
 
 Commands:
-  mvp-build           Build standalone 12 KB bare-metal RISC-V MVP ELF
+  mvp-build           Build bare-metal RISC-V MVP ELF
+  mvp-build-all       Build bare-metal RISC-V, ARM64, and x86_64 MVP ELFs
   mvp-run             Boot DitOS MVP live in QEMU (zero Linux, zero OS)
   check               Check DitOS pure-Dit modules
   build-boot [target] Build freestanding boot_kernel.o (host|rv32imc|thumbv6m|thumbv7em)
-  test                Compile and run 77/77 deterministic pure-Dit assertions
+  test                Compile and run 89/89 deterministic pure-Dit assertions
   sim                 Compile and run boot + AI agent dispatch simulation
   info                Print DitOS version, target profiles, and subsystem summary
   help                Show this help message

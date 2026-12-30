@@ -1,33 +1,51 @@
 # DitOS / kernel/ditos_mvp.dt
 # Bare-metal, zero-OS, zero-Linux interactive MVP kernel written purely in Dit (no_std).
-# Compiles via: sh ../Dit/tools/dit-embedded.sh rv32imc kernel/ditos_mvp.dt build/ditos_mvp.o --sram 16
+# Features: CLINT timer IRQ handler, round-robin scheduler, memory manager,
+#           VFS + persistent block/flash superblock, UI bridge, and on-device AI inference.
 #
 # SRAM Layout (dit_mem i32 slots):
-#   [0..3]     kernel: version(2), boot_state(2=ready), tick, profile
-#   [4..7]     mem:    total_kb(16384), used_kb(2048), page_kb(4), oom_count(0)
-#   [8..11]    sched:  max_tasks(16), active_tasks(3), cur_pid(1), preemptions(0)
-#   [12..15]   vfs:    max_files(8), file_count(2), used_bytes(128), quota_bytes(4096)
-#   [16..21]   agent:  mode(1=assist), risk_limit(1), budget(1000), used(0), approved(0), blocked(0)
-#   [22]       caps:   bitmask (7 = FS_READ|FS_WRITE|SENSOR)
-#   [100..163] input:  UART command line buffer (1 ASCII byte per slot)
+#   [0..3]     kernel:  version(3), boot_state(2=ready), tick, profile
+#   [4..7]     mem:     total_kb(16384), used_kb(2048), page_kb(4), oom_count(0)
+#   [8..11]    sched:   max_tasks(16), active_tasks(3), cur_pid(1), preemptions(0)
+#   [12..15]   vfs:     max_files(8), file_count(2), used_bytes(128), quota_bytes(4096)
+#   [16..21]   agent:   mode(1=assist), risk_limit(1), budget(1000), used(0), approved(0), blocked(0)
+#   [22]       caps:    bitmask (7 = FS_READ|FS_WRITE|SENSOR)
+#   [24]       irq:     hardware timer IRQ count
+#   [25..26]   storage: superblock checksum, seq
+#   [27]       ui:      HUD overlay open (0/1)
+#   [28]       blk:     VirtIO-blk present (0=flash fallback, 1=virtio-blk detected)
+#   [100..163] input:   UART command line buffer (1 ASCII byte per slot)
 
 # f0: mvp_init(profile) -> initializes all kernel subsystems in static SRAM
-f0 i>i S [ #0 #2 S [ #1 #2 S [ #2 #0 S [ #3 0 S [ #4 #16384 S [ #5 #2048 S [ #6 #4 S [ #7 #0 S [ #8 #16 S [ #9 #3 S [ #10 #1 S [ #11 #0 S [ #12 #8 S [ #13 #2 S [ #14 #128 S [ #15 #4096 S [ #16 #1 S [ #17 #1 S [ #18 #1000 S [ #19 #0 S [ #20 #0 S [ #21 #0 S [ #22 #7 0
+f0 i>i S [ #0 #3 S [ #1 #2 S [ #2 #0 S [ #3 0 S [ #4 #16384 S [ #5 #2048 S [ #6 #4 S [ #7 #0 S [ #8 #16 S [ #9 #3 S [ #10 #1 S [ #11 #0 S [ #12 #8 S [ #13 #2 S [ #14 #128 S [ #15 #4096 S [ #16 #1 S [ #17 #1 S [ #18 #1000 S [ #19 #0 S [ #20 #0 S [ #21 #0 S [ #22 #7 S [ #24 #0 S [ #25 #0 S [ #26 #0 S [ #27 #0 S [ #28 #0 0
 
-# f1: mvp_tick(inc) -> advances kernel tick & round-robin scheduler
-f1 i>i S L1 + ] #2 0 S [ #2 1 S L2 ] #10 S L3 ~ < 2 ] #9 + 2 #1 #1 S [ #10 3 S [ #11 + ] #11 #1 1
+# f1: mvp_tick(inc) -> advances kernel monotonic tick
+f1 i>i S L1 + ] #2 0 S [ #2 1 1
 
 # f2: mvp_cmd_parse() -> parses ASCII command buffer at dit_mem[100..]
 # Returns: 1=help, 2=status, 3=mem, 4=tasks, 5=ls, 6=touch, 7=agent status,
-#          8=agent read, 9=agent write, 10=agent sys, 11=halt, 0=unknown
-f2 >i S L0 ] #100 S L1 ] #101 S L2 ] #106 S L3 ] #107 ~ = 0 #104 ~ = 1 #97 #11 #1 ~ = 0 #115 #2 ~ = 0 #109 #3 ~ = 0 #108 #5 ~ = 0 #113 #11 ~ = 0 #112 #11 ~ = 0 #116 ~ = 1 #97 #4 ~ = 1 #111 #6 #0 ~ = 0 #97 ~ = 1 #103 ~ = 2 #114 #8 ~ = 2 #119 #9 ~ = 2 #115 ~ = 3 #121 #10 #7 #7 #0 #0
+#          8=agent read, 9=agent write, 10=agent sys, 11=halt, 12=infer, 13=sync, 14=ui
+f2 >i S L0 ] #100 S L1 ] #101 S L2 ] #106 S L3 ] #107 ~ = 0 #104 ~ = 1 #97 #11 #1 ~ = 0 #115 ~ = 1 #121 #13 #2 ~ = 0 #109 #3 ~ = 0 #108 #5 ~ = 0 #113 #11 ~ = 0 #112 #11 ~ = 0 #105 #12 ~ = 0 #117 #14 ~ = 0 #116 ~ = 1 #97 #4 ~ = 1 #111 #6 #0 ~ = 0 #97 ~ = 1 #103 ~ = 2 #114 #8 ~ = 2 #119 #9 ~ = 2 #115 ~ = 3 #121 #10 #7 #7 #0 #0
 
 # f3: mvp_cmd_exec(cmd_id) -> executes command against live SRAM kernel state
-# Returns: 0=OK, 1=DENIED/FULL, 2=BUDGET_EXCEEDED, 99=HALT
-f3 i>i ~ = 0 #6 ~ < ] #13 ] #12 S [ #13 + ] #13 #1 S [ #14 + ] #14 #64 #0 #1 ~ = 0 #8 ~ > ] #17 #-1 ~ > + ] #19 #50 ] #18 S [ #21 + ] #21 #1 #2 S [ #19 + ] #19 #50 S [ #20 + ] #20 #1 #0 S [ #21 + ] #21 #1 #1 ~ = 0 #9 ~ < ] #17 #1 S [ #21 + ] #21 #1 #1 ~ > + ] #19 #100 ] #18 S [ #21 + ] #21 #1 #2 S [ #19 + ] #19 #100 S [ #20 + ] #20 #1 #0 ~ = 0 #10 ~ < ] #17 #2 S [ #21 + ] #21 #1 #1 S [ #20 + ] #20 #1 #0 ~ = 0 #11 #99 #0
+f3 i>i ~ = 0 #6 ~ < ] #13 ] #12 S [ #13 + ] #13 #1 S [ #14 + ] #14 #64 #0 #1 ~ = 0 #8 ~ > ] #17 #-1 ~ > + ] #19 #50 ] #18 S [ #21 + ] #21 #1 #2 S [ #19 + ] #19 #50 S [ #20 + ] #20 #1 #0 S [ #21 + ] #21 #1 #1 ~ = 0 #9 ~ < ] #17 #1 S [ #21 + ] #21 #1 #1 ~ > + ] #19 #100 ] #18 S [ #21 + ] #21 #1 #2 S [ #19 + ] #19 #100 S [ #20 + ] #20 #1 #0 ~ = 0 #10 ~ < ] #17 #2 S [ #21 + ] #21 #1 #1 S [ #20 + ] #20 #1 #0 ~ = 0 #11 #99 ~ = 0 #12 c8 ~ = 0 #13 c7 ~ = 0 #14 ~ = ] #27 #0 S [ #27 #1 #1 S [ #27 #0 #0 #0
 
 # f4: mvp_get_stat(key) -> reads live kernel metrics for UART output
-f4 i>i ~ = 0 #0 ] #2 ~ = 0 #1 ] #5 ~ = 0 #2 ] #4 ~ = 0 #3 ] #9 ~ = 0 #4 ] #10 ~ = 0 #5 ] #11 ~ = 0 #6 ] #13 ~ = 0 #7 ] #14 ~ = 0 #8 ] #19 ~ = 0 #9 - ] #18 ] #19 ~ = 0 #10 ] #20 ~ = 0 #11 ] #21 ] #3
+f4 i>i ~ = 0 #0 ] #2 ~ = 0 #1 ] #5 ~ = 0 #2 ] #4 ~ = 0 #3 ] #9 ~ = 0 #4 ] #10 ~ = 0 #5 ] #11 ~ = 0 #6 ] #13 ~ = 0 #7 ] #14 ~ = 0 #8 ] #19 ~ = 0 #9 - ] #18 ] #19 ~ = 0 #10 ] #20 ~ = 0 #11 ] #21 ~ = 0 #13 ] #24 ~ = 0 #14 ] #25 ~ = 0 #15 ] #26 ~ = 0 #16 ] #27 ~ = 0 #17 ] #28 ] #3
 
 # f5: mvp_buf_write(index, byte) -> writes incoming UART byte into command buffer[100..163]
 f5 ii>i ~ < 0 #0 #-1 ~ > 0 #63 #-1 S [ + #100 0 1 1
+
+# f6: mvp_on_timer_irq(delta) -> called directly from hardware CLINT trap handler
+# Increments IRQ counter & performs round-robin task preemption
+f6 i>i S L1 + ] #24 0 S [ #24 1 S L2 ] #10 S L3 ~ < 2 ] #9 + 2 #1 #1 S [ #10 3 S [ #11 + ] #11 #1 1
+
+# f7: mvp_sync_storage() -> computes persistent superblock checksum (VirtIO-blk/flash)
+f7 >i S L0 + ] #26 #1 S [ #26 0 S L1 + + + * ] #13 #31 * ] #14 #7 * 0 #13 #17 S [ #25 1 1
+
+# f8: mvp_infer_last_cmd() -> pure-Dit on-device intent inference on input[106..]
+# Returns packed value: tool_id * 100 + confidence
+f8 >i S L0 ] #106 S L1 ~ = 0 #115 #192 ~ = 0 #116 #292 ~ = 0 #114 #392 ~ = 0 #108 #390 ~ = 0 #119 #492 ~ = 0 #110 #590 ~ = 0 #102 #688 ~ = 0 #105 #786 ~ = 0 #104 #890 #160 1
+
+# f9: mvp_set_blk_present(present) -> records VirtIO-blk hardware probe result
+f9 i>i S [ #28 0 0

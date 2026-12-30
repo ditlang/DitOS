@@ -1,0 +1,17 @@
+# DitOS / src/agent/os_agent_infer.dt
+# Pure-Dit on-device deterministic AI Agent intent inference & cost estimation
+# Zero external LLM dependency required for IoT/offline bare-metal operation.
+# Function IDs: f8, f9, f14, f24
+
+# f8: os_infer_intent(b0, b1, b2) -> classifies ASCII prefix into tool ID (1..8)
+# 1=sys.status, 2=hal.sensor, 3=fs.read, 4=fs.write, 5=shell.notify, 6=net.fetch, 7=pkg.manage, 8=sys.power
+f8 iii>i ~ = 0 #115 #1 ~ = 0 #109 #1 ~ = 0 #116 #2 ~ = 0 #114 #3 ~ = 0 #108 #3 ~ = 0 #119 #4 ~ = 0 #99 #4 ~ = 0 #110 #5 ~ = 0 #102 #6 ~ = 0 #105 #7 ~ = 0 #120 #8 ~ = 0 #104 #8 #1
+
+# f9: os_infer_confidence(b0, b1, b2) -> confidence score (0..100)
+f9 iii>i ~ = 0 #115 #92 ~ = 0 #116 #92 ~ = 0 #114 #92 ~ = 0 #119 #92 ~ = 0 #110 #90 ~ = 0 #102 #88 ~ = 0 #105 #86 ~ = 0 #104 #90 #60
+
+# f14: os_infer_needs_confirm(tool_id) -> 1 if elevated system tool (>=7), else 0
+f14 i>i ~ > 0 #6 #1 #0
+
+# f24: os_infer_est_tokens(intent_len, tool_id) -> deterministic token cost estimate
+f24 ii>i + * 0 #4 * 1 #15

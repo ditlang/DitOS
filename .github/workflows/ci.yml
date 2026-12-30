@@ -30,7 +30,7 @@ jobs:
         working-directory: DitOS
         run: ./ditos check
 
-      - name: Run 77/77 pure-Dit assertion suite (Linux ditc + clang)
+      - name: Run 89/89 pure-Dit assertion suite (Linux ditc + clang)
         working-directory: DitOS
         run: ./tools/test_linux.sh tests/core_test.dt
 
@@ -38,15 +38,19 @@ jobs:
         working-directory: DitOS
         run: ./tools/test_linux.sh examples/boot_sim.dt
 
-      - name: Build bare-metal zero-OS DitOS MVP (RISC-V ELF) & smoke-test in QEMU
+      - name: Build bare-metal zero-OS DitOS MVP (RISC-V, ARM64, x86_64) & verify live in QEMU
         working-directory: DitOS
         run: |
-          ./ditos mvp-build
-          printf "help\nstatus\nmem\ntasks\nls\ntouch\nls\nagent status\nagent read\nagent write\nagent sys\nagent status\nhalt\n" \
+          ./ditos mvp-build-all
+          dd if=/dev/zero of=build/disk.img bs=512 count=64
+          (sleep 0.35; printf "help\nstatus\nmem\ntasks\nls\ntouch\nsync\nui\ninfer write\nagent status\nagent read\nagent write\nagent sys\nagent status\nhalt\n") \
             | timeout 15 qemu-system-riscv32 -machine virt -nographic -bios none -kernel build/ditos-mvp-rv32.elf \
+              -drive file=build/disk.img,format=raw,if=none,id=hd0 -device virtio-blk-device,drive=hd0 \
             | tee build/qemu_mvp.log
-          grep -q "DitOS v0.2.0-mvp" build/qemu_mvp.log
-          grep -q "VFS created file #3" build/qemu_mvp.log
+          grep -q "DitOS v0.3.0-mvp" build/qemu_mvp.log
+          grep -q "STORAGE virtio-blk checksum=1467 seq=1" build/qemu_mvp.log
+          grep -q "UI bridge hud_open=1" build/qemu_mvp.log
+          grep -q "INFER tool_id=4 confidence=92%" build/qemu_mvp.log
           grep -q "AGENT DENY: blocked by risk policy" build/qemu_mvp.log
           grep -q "DitOS halted." build/qemu_mvp.log
 

@@ -1,0 +1,13 @@
+# DitOS / src/fs/os_blk.dt
+# Pure-Dit persistent storage (VirtIO-blk / flash) superblock & checksum helpers
+# Magic: 1145656386 (0x44495442 = "DITB")
+# Function IDs: f1..f3
+
+# f1: os_blk_checksum(file_count, used_bytes, seq) -> deterministic superblock checksum
+f1 iii>i + + + * 0 #31 * 1 #7 * 2 #13 #17
+
+# f2: os_blk_valid(magic, file_count, used_bytes, seq) -> 1 if superblock is valid, else 0
+f2 iiii>i ~ = 0 #1145656386 ~ < 1 #0 #0 ~ > 1 #1024 #0 ~ < 2 #0 #0 ~ < 3 #0 #0 #1 #0
+
+# f3: os_blk_sector_offset(sector_idx, sector_size) -> byte offset in disk/flash image
+f3 ii>i * 0 1

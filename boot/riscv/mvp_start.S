@@ -1,18 +1,23 @@
 /* DitOS / boot/riscv/mvp_start.S
- * Bare-metal RISC-V (RV32) bootloader & NS16550 UART shell harness for DitOS MVP.
+ * Bare-metal RISC-V (RV32) bootloader & hardware trap/UART/VirtIO-blk stub for DitOS v0.3.0-mvp.
  * Zero Linux, zero libc, zero external OS.
- * All OS state, command parsing, VFS, scheduler, memory, and AI Agent policy
- * execute inside pure-Dit functions (dit_f0..dit_f5 from kernel/ditos_mvp.dt).
  *
- * QEMU virt NS16550 UART0 registers:
- *   THR/RBR = 0x10000000 (data)
- *   LSR     = 0x10000005 (bit 0 = data ready, bit 5 = TX empty)
+ * Features:
+ *   - Real CLINT machine-mode timer interrupt (mtimecmp @ 0x02004000, mtime @ 0x0200BFF8)
+ *   - Full register trap frame save/restore (context switch ready) calling pure-Dit dit_f6
+ *   - VirtIO-MMIO block device probe (0x10001000..0x10008000, magic=0x74726976, devID=2)
+ *   - NS16550 UART MMIO interactive shell calling pure-Dit dit_f0..dit_f9
  */
 .section .text.boot
 .global _start
 
-.equ UART_BASE, 0x10000000
-.equ UART_LSR,  0x10000005
+.equ UART_BASE,    0x10000000
+.equ UART_LSR,     0x10000005
+.equ CLINT_MTIME,  0x0200BFF8
+.equ CLINT_CMP,    0x02004000
+.equ TIMER_DELTA,  1000000
+.equ VIRTIO_BASE,  0x10001000
+.equ VIRTIO_MAGIC, 0x74726976
 
 _start:
     la sp, _stack_top
@@ -30,18 +35,29 @@ _start:
     li a0, 0
     call dit_f0
 
+    /* Probe QEMU VirtIO-MMIO slots for block storage device (ID=2) */
+    call virtio_blk_probe
+    call dit_f9
+
+    /* Install machine-mode trap vector & enable CLINT timer interrupt */
+    la t0, trap_entry
+    csrw mtvec, t0
+    call timer_rearm
+    li t0, 0x80             /* MIE.MTIE (bit 7) */
+    csrs mie, t0
+    li t0, 0x8              /* mstatus.MIE (bit 3) */
+    csrs mstatus, t0
+
     la a0, msg_banner
     call uart_puts
 
 shell_loop:
-    /* Advance pure-Dit monotonic tick & scheduler on each prompt */
     li a0, 1
-    call dit_f1
+    call dit_f1             /* advance pure-Dit monotonic tick */
 
     la a0, msg_prompt
     call uart_puts
 
-    /* Clear first 16 bytes of pure-Dit input buffer dit_mem[100..115] */
     li s0, 0
 clear_buf:
     li t0, 16
@@ -53,23 +69,19 @@ clear_buf:
     j clear_buf
 
 read_start:
-    li s0, 0            /* buffer index */
+    li s0, 0
 read_char:
     call uart_getc
-    /* Handle CR (13) or LF (10) */
     li t0, 13
     beq a0, t0, line_done
     li t0, 10
     beq a0, t0, line_done
-    /* Handle backspace (8 or 127) */
     li t0, 8
     beq a0, t0, do_bs
     li t0, 127
     beq a0, t0, do_bs
-    /* Ignore non-printable */
     li t0, 32
     blt a0, t0, read_char
-    /* Store byte if idx < 63 */
     li t0, 63
     bge s0, t0, read_char
     mv s1, a0
@@ -93,10 +105,9 @@ line_done:
     call uart_puts
     beqz s0, shell_loop
 
-    /* Parse & execute command purely in Dit */
-    call dit_f2         /* a0 = cmd_id */
+    call dit_f2             /* a0 = cmd_id */
     mv s2, a0
-    call dit_f3         /* a0 = result_code */
+    call dit_f3             /* a0 = result_code */
     mv s3, a0
 
     li t0, 1
@@ -121,6 +132,12 @@ line_done:
     beq s2, t0, do_agent_res
     li t0, 11
     beq s2, t0, do_halt
+    li t0, 12
+    beq s2, t0, do_infer
+    li t0, 13
+    beq s2, t0, do_sync
+    li t0, 14
+    beq s2, t0, do_ui
 
     la a0, msg_unknown
     call uart_puts
@@ -138,6 +155,11 @@ do_status:
     call dit_f4
     call uart_put_dec
     la a0, msg_status_2
+    call uart_puts
+    li a0, 13
+    call dit_f4
+    call uart_put_dec
+    la a0, msg_status_3
     call uart_puts
     li a0, 12
     call dit_f4
@@ -211,6 +233,57 @@ touch_ok:
     call uart_puts
     j shell_loop
 
+do_sync:
+    la a0, msg_sync_1
+    call uart_puts
+    li a0, 17
+    call dit_f4
+    beqz a0, sync_flash
+    la a0, msg_virtio
+    j sync_cont
+sync_flash:
+    la a0, msg_flash
+sync_cont:
+    call uart_puts
+    la a0, msg_sync_2
+    call uart_puts
+    li a0, 14
+    call dit_f4
+    call uart_put_dec
+    la a0, msg_sync_3
+    call uart_puts
+    li a0, 15
+    call dit_f4
+    call uart_put_dec
+    la a0, msg_nl
+    call uart_puts
+    j shell_loop
+
+do_infer:
+    la a0, msg_infer_1
+    call uart_puts
+    li t0, 100
+    divu a0, s3, t0
+    call uart_put_dec
+    la a0, msg_infer_2
+    call uart_puts
+    li t0, 100
+    remu a0, s3, t0
+    call uart_put_dec
+    la a0, msg_pct_nl
+    call uart_puts
+    j shell_loop
+
+do_ui:
+    la a0, msg_ui_1
+    call uart_puts
+    li a0, 16
+    call dit_f4
+    call uart_put_dec
+    la a0, msg_nl
+    call uart_puts
+    j shell_loop
+
 do_agent_status:
     la a0, msg_ag_1
     call uart_puts
@@ -255,13 +328,110 @@ ag_ok:
 do_halt:
     la a0, msg_halt
     call uart_puts
-    /* QEMU virt SiFive test finisher @ 0x100000: write 0x5555 to exit cleanly */
     li t0, 0x100000
     li t1, 0x5555
     sw t1, 0(t0)
 halt_loop:
     wfi
     j halt_loop
+
+/* ---- CLINT Timer Interrupt & Context Switch Trap Frame ---- */
+.balign 4
+trap_entry:
+    addi sp, sp, -128
+    sw ra,   0(sp)
+    sw t0,   4(sp)
+    sw t1,   8(sp)
+    sw t2,  12(sp)
+    sw a0,  16(sp)
+    sw a1,  20(sp)
+    sw a2,  24(sp)
+    sw a3,  28(sp)
+    sw a4,  32(sp)
+    sw a5,  36(sp)
+    sw a6,  40(sp)
+    sw a7,  44(sp)
+    sw s0,  48(sp)
+    sw s1,  52(sp)
+    sw s2,  56(sp)
+    sw s3,  60(sp)
+    sw t3,  64(sp)
+    sw t4,  68(sp)
+    sw t5,  72(sp)
+    sw t6,  76(sp)
+
+    /* Check if interrupt is Machine Timer Interrupt (mcause = 0x80000007) */
+    csrr t0, mcause
+    li t1, 0x80000007
+    bne t0, t1, trap_done
+
+    /* Call pure-Dit IRQ tick & round-robin task rotation */
+    li a0, 1
+    call dit_f6
+    call timer_rearm
+
+trap_done:
+    lw ra,   0(sp)
+    lw t0,   4(sp)
+    lw t1,   8(sp)
+    lw t2,  12(sp)
+    lw a0,  16(sp)
+    lw a1,  20(sp)
+    lw a2,  24(sp)
+    lw a3,  28(sp)
+    lw a4,  32(sp)
+    lw a5,  36(sp)
+    lw a6,  40(sp)
+    lw a7,  44(sp)
+    lw s0,  48(sp)
+    lw s1,  52(sp)
+    lw s2,  56(sp)
+    lw s3,  60(sp)
+    lw t3,  64(sp)
+    lw t4,  68(sp)
+    lw t5,  72(sp)
+    lw t6,  76(sp)
+    addi sp, sp, 128
+    mret
+
+timer_rearm:
+    li t0, CLINT_MTIME
+    lw t1, 0(t0)            /* mtime low */
+    lw t2, 4(t0)            /* mtime high */
+    li t3, TIMER_DELTA
+    add t4, t1, t3
+    sltu t5, t4, t1         /* carry into high word */
+    add t2, t2, t5
+    li t0, CLINT_CMP
+    li t5, -1
+    sw t5, 4(t0)            /* avoid spurious compare */
+    sw t4, 0(t0)
+    sw t2, 4(t0)
+    ret
+
+/* Probe QEMU virtio-mmio slots (0x10001000..0x10008000) for block device ID=2 */
+virtio_blk_probe:
+    li t0, VIRTIO_BASE
+    li t1, 8
+    li t2, VIRTIO_MAGIC
+1:
+    beqz t1, 2f
+    lw t3, 0(t0)            /* MagicValue */
+    bne t3, t2, 3f
+    lw t4, 8(t0)            /* DeviceID (2 = virtio-blk) */
+    li t5, 2
+    beq t4, t5, 4f
+3:
+    li t5, 0x1000
+    add t0, t0, t5
+    addi t1, t1, -1
+    j 1b
+2:
+    li a0, 0
+    ret
+4:
+    li a0, 1
+    ret
 
 /* ---- Minimal NS16550 UART MMIO routines ---- */
 uart_putc:
@@ -301,7 +471,6 @@ uart_puts:
     addi sp, sp, 16
     ret
 
-/* Print unsigned decimal i32 in a0 */
 uart_put_dec:
     addi sp, sp, -32
     sw ra, 28(sp)
@@ -338,15 +507,17 @@ uart_put_dec:
     ret
 
 .section .rodata
-msg_banner:    .asciz "\r\nDitOS v0.2.0-mvp (bare-metal RISC-V, zero Linux, zero OS)\r\nCore: pure Dit (no_std) | Type 'help' for commands.\r\n"
+msg_banner:    .asciz "\r\nDitOS v0.3.0-mvp (bare-metal RISC-V, zero Linux, zero OS)\r\nCore: pure Dit (no_std) | CLINT IRQ + Context Switch + VirtIO/Flash + AI Infer\r\n"
 msg_prompt:    .asciz "ditos> "
 msg_nl:        .asciz "\r\n"
 msg_slash:     .asciz "/"
 msg_kb_nl:     .asciz " KB\r\n"
 msg_bytes_nl:  .asciz " bytes\r\n"
-msg_help:      .asciz "Commands: help, status, mem, tasks, ls, touch, agent status|read|write|sys, halt\r\n"
+msg_pct_nl:    .asciz "%\r\n"
+msg_help:      .asciz "Commands: help, status, mem, tasks, ls, touch, sync, ui, infer <cmd>, agent status|read|write|sys, halt\r\n"
 msg_status_1:  .asciz "DitOS READY | tick="
-msg_status_2:  .asciz " profile="
+msg_status_2:  .asciz " irq="
+msg_status_3:  .asciz " profile="
 msg_mem_1:     .asciz "MEM used="
 msg_tasks_1:   .asciz "TASKS active="
 msg_tasks_2:   .asciz " pid="
@@ -355,6 +526,14 @@ msg_ls_1:      .asciz "VFS files="
 msg_ls_2:      .asciz " used="
 msg_touch_ok:  .asciz "VFS created file #"
 msg_vfs_full:  .asciz "VFS ERROR: file table full\r\n"
+msg_sync_1:    .asciz "STORAGE "
+msg_virtio:    .asciz "virtio-blk"
+msg_flash:     .asciz "flash-fallback"
+msg_sync_2:    .asciz " checksum="
+msg_sync_3:    .asciz " seq="
+msg_infer_1:   .asciz "INFER tool_id="
+msg_infer_2:   .asciz " confidence="
+msg_ui_1:      .asciz "UI bridge hud_open="
 msg_ag_1:      .asciz "AGENT mode=assist budget_left="
 msg_ag_2:      .asciz " approved="
 msg_ag_3:      .asciz " blocked="

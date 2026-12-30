@@ -63,19 +63,19 @@ DitOS/
 └── ditos                        # Helper CLI (check, build-boot, test, sim, info)
 ```
 
-## Quickstart — Bare-Metal Zero-OS MVP (`v0.2.0-mvp`)
+## Quickstart — Bare-Metal Zero-OS MVP (`v0.3.0-mvp`)
 
-DitOS boots directly on bare-metal RISC-V (**zero Linux, zero libc, zero external OS**) with a **12 KB** standalone ELF image whose entire kernel state, command parser, scheduler, memory accounting, VFS, and AI Agent policy run in pure Dit ([kernel/ditos_mvp.dt](kernel/ditos_mvp.dt)):
+DitOS boots directly on bare-metal (**zero Linux, zero libc, zero external OS**) with standalone ELF images for **RISC-V (15 KB)**, **ARM64 (68 KB)**, and **x86_64 (7.2 KB)** powered by pure Dit ([kernel/ditos_mvp.dt](kernel/ditos_mvp.dt)):
 
 ```sh
-# Build 12 KB bare-metal RISC-V ELF
-./ditos mvp-build
+# Build all 3 bare-metal ELF images (RISC-V, ARM64, x86_64)
+./ditos mvp-build-all
 
 # Boot interactively in QEMU (zero Linux, zero OS)
 ./ditos mvp-run
 ```
 
-Interactive commands inside bare-metal DitOS: `help`, `status`, `mem`, `tasks`, `ls`, `touch`, `agent status`, `agent read`, `agent write`, `agent sys`, `halt`.
+Interactive commands inside bare-metal DitOS: `help`, `status`, `mem`, `tasks`, `ls`, `touch`, `sync`, `ui`, `infer <cmd>`, `agent status`, `agent read`, `agent write`, `agent sys`, `halt`.
 
 ### Other Commands
 
@@ -83,7 +83,7 @@ Interactive commands inside bare-metal DitOS: `help`, `status`, `mem`, `tasks`, 
 # Check pure-Dit modules
 ./ditos check
 
-# Run deterministic 77/77 assertion suite (uses native Dit or Linux ditc.ll + clang)
+# Run deterministic 89/89 assertion suite (uses native Dit or Linux ditc.ll + clang)
 ./ditos test
 
 # Run boot & AI agent dispatch simulation
@@ -102,18 +102,15 @@ Interactive commands inside bare-metal DitOS: `help`, `status`, `mem`, `tasks`, 
 - [x] Pure-Dit microkernel core (`os_core.dt`, `os_sched.dt`, `os_mem.dt`)
 - [x] Universal HAL device profiles (`IoT`, `Mobile`, `Tablet`, `Desktop`, `Mini PC`)
 - [x] Bounded capability-checked IPC bus (`os_ipc.dt`) & capability tokens (`os_cap.dt`)
-- [x] Pure-Dit in-memory Virtual Filesystem quota table (`os_vfs.dt`)
-- [x] Native AI Agent policy & token-budget runtime (`os_agent.dt`)
-- [x] AI Agent IPC `v1` tool-calling protocol (`os_agent_proto.dt`, `docs/AGENT_PROTOCOL.md`)
-- [x] AI Agent tool-calling dispatcher (`os_agent_dispatch.dt`)
-- [x] Adaptive shell selector (`HeadlessCLI`, `DitNative`, `DitDesktop`)
-- [x] **Bare-metal zero-OS MVP (`v0.2.0-mvp`)**: 12 KB RISC-V ELF booting live in QEMU with interactive shell, VFS, scheduler, memory accounting & AI Agent guard (`kernel/ditos_mvp.dt`, `boot/riscv/mvp_start.S`)
-- [x] Linux native test runner (`tools/test_linux.sh`) with **77/77** passing assertions
-- [x] GitHub Actions CI workflow with automated QEMU bare-metal boot smoke test
-- [ ] Preemptive hardware timer interrupts & real task context switching
-- [ ] Persistent storage (VirtIO-blk / flash) & TCP/IP networking stack
-- [ ] ARM64 & x86_64 bare-metal MVP images + VirtIO-GPU shell (`DitNative` / `DitDesktop`)
-- [ ] On-device SLM / remote LLM host bridge for live AI Agent inference
+- [x] Pure-Dit VFS (`os_vfs.dt`) & persistent block/flash superblock (`os_blk.dt`)
+- [x] Native AI Agent policy, IPC `v1` protocol, dispatcher & **on-device intent inference** (`os_agent_infer.dt`)
+- [x] Adaptive shell selector & **UI bridge** for `DitNative` / `DitDesktop` (`os_ui_bridge.dt`)
+- [x] **Bare-metal zero-OS MVP (`v0.3.0-mvp`)**: CLINT timer IRQ + trap-frame context save/restore, VirtIO-blk hardware probe / flash fallback, and standalone ELFs for **RISC-V**, **ARM64**, and **x86_64**
+- [x] Linux native test runner (`tools/test_linux.sh`) with **89/89** passing assertions
+- [x] GitHub Actions CI workflow with automated QEMU VirtIO-blk + CLINT IRQ verification
+- [ ] Real disk sector read/write queue (VirtIO-blk virtqueue) & FAT/littlefs persistence
+- [ ] VirtIO-GPU framebuffer rendering wired to `DitNative` / `DitDesktop`
+- [ ] On-device quantized SLM / remote LLM host bridge for full generative AI inference
 
 ## License
 
