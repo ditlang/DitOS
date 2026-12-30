@@ -1,0 +1,15 @@
+# DitOS Mobile Driver: skin-thermistor-adc (id=99, category=power, bus=adc)
+# HAL subsystem: thermal | Expected chip signature: 5779
+# Standard Driver ABI: f1=init, f2=probe, f3=set_limit_mv, f4=pm | Range: [0..5000] mv
+
+# f1: skin-thermistor-adc_init() -> allocates 6-slot driver state descriptor
+f1 >i S L0 H#6 S [ 0 #99 S [ + 0 #1 #15 S [ + 0 #2 #0 S [ + 0 #3 #3700 S [ + 0 #4 #0 S [ + 0 #5 #0 0
+
+# f2: skin-thermistor-adc_probe(drv, chip_sig) -> verifies HW ID, sets state=READY(1) or records error
+f2 ii>i ~ = 1 #5779 S [ + 0 #2 #1 #1 S [ + 0 #5 + ] + 0 #5 #1 #0
+
+# f3: skin-thermistor-adc_set_limit_mv(drv, val) -> clamps val to [0..5000] mv when READY
+f3 ii>i ~ = ] + 0 #2 #1 S L2 ~ < 1 #0 #0 ~ > 1 #5000 #5000 1 S [ + 0 #3 2 S [ + 0 #4 + ] + 0 #4 #1 2 #-1
+
+# f4: skin-thermistor-adc_pm(drv, mode) -> power state transition (0=off, 1=active, 2=suspend)
+f4 ii>i ~ < 1 #0 #-1 ~ > 1 #2 #-1 S [ + 0 #2 1 1

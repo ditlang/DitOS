@@ -1,0 +1,15 @@
+# DitOS Mobile Driver: bcm-hci-uart (id=68, category=bt, bus=uart)
+# HAL subsystem: bt | Expected chip signature: 5252
+# Standard Driver ABI: f1=init, f2=probe, f3=set_tx_pwr, f4=pm | Range: [0..127] dbm
+
+# f1: bcm-hci-uart_init() -> allocates 6-slot driver state descriptor
+f1 >i S L0 H#6 S [ 0 #68 S [ + 0 #1 #19 S [ + 0 #2 #0 S [ + 0 #3 #10 S [ + 0 #4 #0 S [ + 0 #5 #0 0
+
+# f2: bcm-hci-uart_probe(drv, chip_sig) -> verifies HW ID, sets state=READY(1) or records error
+f2 ii>i ~ = 1 #5252 S [ + 0 #2 #1 #1 S [ + 0 #5 + ] + 0 #5 #1 #0
+
+# f3: bcm-hci-uart_set_tx_pwr(drv, val) -> clamps val to [0..127] dbm when READY
+f3 ii>i ~ = ] + 0 #2 #1 S L2 ~ < 1 #0 #0 ~ > 1 #127 #127 1 S [ + 0 #3 2 S [ + 0 #4 + ] + 0 #4 #1 2 #-1
+
+# f4: bcm-hci-uart_pm(drv, mode) -> power state transition (0=off, 1=active, 2=suspend)
+f4 ii>i ~ < 1 #0 #-1 ~ > 1 #2 #-1 S [ + 0 #2 1 1

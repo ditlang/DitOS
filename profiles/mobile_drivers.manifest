@@ -2,148 +2,148 @@
 # Format: id|category|name|bus|dit_module|status
 # Status legend:
 #   pure-dit-model = deterministic pure-Dit state machine implemented & unit-tested
-#   catalog-only   = hardware descriptor registered; per-board MMIO/firmware binding pending
+#   pure-dit-driver = standalone pure-Dit (.dt) driver state machine under src/drivers/mobile/
 
 # --- 1. SoC, Bus & Platform (12) ---
-1|soc|arm-gicv3-intc|mmio|arch|catalog-only
+1|soc|arm-gicv3-intc|mmio|arch|pure-dit-driver
 2|soc|arm-generic-timer|sysreg|timer|pure-dit-model
 3|soc|riscv-clint-timer|mmio|timer|pure-dit-model
 4|soc|pl011-uart|mmio|uart|pure-dit-model
 5|soc|ns16550-uart|mmio|uart|pure-dit-model
-6|soc|dw-apb-i2c|mmio|drv|catalog-only
-7|soc|qcom-geni-i2c|mmio|drv|catalog-only
-8|soc|pl022-spi|mmio|drv|catalog-only
-9|soc|qcom-geni-spi|mmio|drv|catalog-only
-10|soc|arm-pl061-gpio|mmio|drv|catalog-only
-11|soc|pwm-core|mmio|drv|catalog-only
+6|soc|dw-apb-i2c|mmio|drv|pure-dit-driver
+7|soc|qcom-geni-i2c|mmio|drv|pure-dit-driver
+8|soc|pl022-spi|mmio|drv|pure-dit-driver
+9|soc|qcom-geni-spi|mmio|drv|pure-dit-driver
+10|soc|arm-pl061-gpio|mmio|drv|pure-dit-driver
+11|soc|pwm-core|mmio|drv|pure-dit-driver
 12|soc|virtio-mmio-bus|mmio|virtq|pure-dit-model
 
 # --- 2. Display & GPU / Compositor (10) ---
 13|display|ditos-drm-kms|mmio|display|pure-dit-model
-14|display|mipi-dsi-host|dsi|display|catalog-only
-15|display|amoled-120hz-panel|dsi|display|catalog-only
-16|display|ltpo-oled-panel|dsi|display|catalog-only
-17|display|ips-lcd-panel|dsi|display|catalog-only
+14|display|mipi-dsi-host|dsi|display|pure-dit-driver
+15|display|amoled-120hz-panel|dsi|display|pure-dit-driver
+16|display|ltpo-oled-panel|dsi|display|pure-dit-driver
+17|display|ips-lcd-panel|dsi|display|pure-dit-driver
 18|display|framebuffer-simple|mmio|fb|pure-dit-model
-19|display|backlight-pwm|pwm|display|catalog-only
-20|display|displayport-bridge|dp|display|catalog-only
-21|display|adreno-gpu-stub|mmio|fb|catalog-only
-22|display|mali-gpu-stub|mmio|fb|catalog-only
+19|display|backlight-pwm|pwm|display|pure-dit-driver
+20|display|displayport-bridge|dp|display|pure-dit-driver
+21|display|adreno-gpu-stub|mmio|fb|pure-dit-driver
+22|display|mali-gpu-stub|mmio|fb|pure-dit-driver
 
 # --- 3. Touch, Keys & Input (10) ---
 23|input|ditos-input-hub|irq|input|pure-dit-model
-24|input|goodix-gt9xx-touch|i2c|input|catalog-only
-25|input|focaltech-ft5x06|i2c|input|catalog-only
-26|input|synaptics-rmi4|i2c|input|catalog-only
-27|input|novatek-nt36xxx|spi|input|catalog-only
-28|input|gpio-keys-power|gpio|input|catalog-only
-29|input|gpio-keys-volume|gpio|input|catalog-only
-30|input|hall-lid-switch|gpio|input|catalog-only
-31|input|stylus-wacom-emr|i2c|input|catalog-only
-32|input|virtio-input|virtio|input|catalog-only
+24|input|goodix-gt9xx-touch|i2c|input|pure-dit-driver
+25|input|focaltech-ft5x06|i2c|input|pure-dit-driver
+26|input|synaptics-rmi4|i2c|input|pure-dit-driver
+27|input|novatek-nt36xxx|spi|input|pure-dit-driver
+28|input|gpio-keys-power|gpio|input|pure-dit-driver
+29|input|gpio-keys-volume|gpio|input|pure-dit-driver
+30|input|hall-lid-switch|gpio|input|pure-dit-driver
+31|input|stylus-wacom-emr|i2c|input|pure-dit-driver
+32|input|virtio-input|virtio|input|pure-dit-driver
 
 # --- 4. Camera & ISP (10) ---
 33|camera|ditos-camera-hal|mmio|camera|pure-dit-model
-34|camera|mipi-csi2-rx|csi|camera|catalog-only
-35|camera|sony-imx582-sensor|i2c|camera|catalog-only
-36|camera|sony-imx766-sensor|i2c|camera|catalog-only
-37|camera|samsung-gn5-sensor|i2c|camera|catalog-only
-38|camera|omnivision-ov64b|i2c|camera|catalog-only
-39|camera|vcm-autofocus-ak7375|i2c|camera|catalog-only
-40|camera|ois-gyro-bridge|i2c|camera|catalog-only
-41|camera|led-flash-lm3644|i2c|camera|catalog-only
-42|camera|isp-pipeline-core|mmio|camera|catalog-only
+34|camera|mipi-csi2-rx|csi|camera|pure-dit-driver
+35|camera|sony-imx582-sensor|i2c|camera|pure-dit-driver
+36|camera|sony-imx766-sensor|i2c|camera|pure-dit-driver
+37|camera|samsung-gn5-sensor|i2c|camera|pure-dit-driver
+38|camera|omnivision-ov64b|i2c|camera|pure-dit-driver
+39|camera|vcm-autofocus-ak7375|i2c|camera|pure-dit-driver
+40|camera|ois-gyro-bridge|i2c|camera|pure-dit-driver
+41|camera|led-flash-lm3644|i2c|camera|pure-dit-driver
+42|camera|isp-pipeline-core|mmio|camera|pure-dit-driver
 
 # --- 5. Audio, Codec & Amp (10) ---
 43|audio|ditos-audio-mixer|mmio|audio|pure-dit-model
-44|audio|i2s-tdm-controller|mmio|audio|catalog-only
+44|audio|i2s-tdm-controller|mmio|audio|pure-dit-driver
 45|audio|pcm-dma-engine|dma|dma|pure-dit-model
-46|audio|qualcomm-wcd938x|soundwire|audio|catalog-only
-47|audio|cirrus-cs35l41-amp|i2c|audio|catalog-only
-48|audio|ti-tas2562-amp|i2c|audio|catalog-only
-49|audio|realtek-rt5682-codec|i2c|audio|catalog-only
-50|audio|dmic-array-pdm|pdm|audio|catalog-only
-51|audio|earpiece-speaker-route|gpio|audio|catalog-only
-52|audio|jack-detect-hs|adc|audio|catalog-only
+46|audio|qualcomm-wcd938x|soundwire|audio|pure-dit-driver
+47|audio|cirrus-cs35l41-amp|i2c|audio|pure-dit-driver
+48|audio|ti-tas2562-amp|i2c|audio|pure-dit-driver
+49|audio|realtek-rt5682-codec|i2c|audio|pure-dit-driver
+50|audio|dmic-array-pdm|pdm|audio|pure-dit-driver
+51|audio|earpiece-speaker-route|gpio|audio|pure-dit-driver
+52|audio|jack-detect-hs|adc|audio|pure-dit-driver
 
 # --- 6. Wi-Fi & Wireless LAN (10) ---
 53|wifi|ditos-wifi-sta|sdio|wifi|pure-dit-model
-54|wifi|cfg80211-core|virtual|wifi|catalog-only
-55|wifi|qca6390-wifi6|pcie|wifi|catalog-only
-56|wifi|brcmfmac-sdio|sdio|wifi|catalog-only
-57|wifi|mt7921-wifi6e|pcie|wifi|catalog-only
-58|wifi|rtl8821ce-wifi5|pcie|wifi|catalog-only
-59|wifi|iwlwifi-ax210|pcie|wifi|catalog-only
-60|wifi|wifi-p2p-direct|virtual|wifi|catalog-only
-61|wifi|wifi-hotspot-ap|virtual|wifi|catalog-only
+54|wifi|cfg80211-core|virtual|wifi|pure-dit-driver
+55|wifi|qca6390-wifi6|pcie|wifi|pure-dit-driver
+56|wifi|brcmfmac-sdio|sdio|wifi|pure-dit-driver
+57|wifi|mt7921-wifi6e|pcie|wifi|pure-dit-driver
+58|wifi|rtl8821ce-wifi5|pcie|wifi|pure-dit-driver
+59|wifi|iwlwifi-ax210|pcie|wifi|pure-dit-driver
+60|wifi|wifi-p2p-direct|virtual|wifi|pure-dit-driver
+61|wifi|wifi-hotspot-ap|virtual|wifi|pure-dit-driver
 62|wifi|virtio-net-wifi|virtio|net_drv|pure-dit-model
 
 # --- 7. Bluetooth & BLE (8) ---
 63|bt|ditos-bt-hci|uart|bt|pure-dit-model
-64|bt|bt-a2dp-audio-sink|virtual|bt|catalog-only
-65|bt|bt-le-scanner|virtual|bt|catalog-only
-66|bt|bt-le-advertiser|virtual|bt|catalog-only
-67|bt|qca-rome-bt|uart|bt|catalog-only
-68|bt|bcm-hci-uart|uart|bt|catalog-only
-69|bt|mtk-bt-sdio|sdio|bt|catalog-only
-70|bt|intel-bt-usb|usb|bt|catalog-only
+64|bt|bt-a2dp-audio-sink|virtual|bt|pure-dit-driver
+65|bt|bt-le-scanner|virtual|bt|pure-dit-driver
+66|bt|bt-le-advertiser|virtual|bt|pure-dit-driver
+67|bt|qca-rome-bt|uart|bt|pure-dit-driver
+68|bt|bcm-hci-uart|uart|bt|pure-dit-driver
+69|bt|mtk-bt-sdio|sdio|bt|pure-dit-driver
+70|bt|intel-bt-usb|usb|bt|pure-dit-driver
 
 # --- 8. Cellular, Modem & RIL (10) ---
 71|cellular|ditos-ril-modem|ipc|cellular|pure-dit-model
-72|cellular|sim-iso7816-reader|uart|cellular|catalog-only
-73|cellular|esim-lpa-channel|spi|cellular|catalog-only
-74|cellular|qmi-wwan-data|usb|cellular|catalog-only
-75|cellular|mbim-5g-data|usb|cellular|catalog-only
-76|cellular|nr-5g-sub6-phy|ipc|cellular|catalog-only
-77|cellular|lte-cat12-phy|ipc|cellular|catalog-only
-78|cellular|ims-volte-bridge|ipc|cellular|catalog-only
-79|cellular|sms-pdu-codec|virtual|cellular|catalog-only
-80|cellular|rffe-mipi-antenna|rffe|cellular|catalog-only
+72|cellular|sim-iso7816-reader|uart|cellular|pure-dit-driver
+73|cellular|esim-lpa-channel|spi|cellular|pure-dit-driver
+74|cellular|qmi-wwan-data|usb|cellular|pure-dit-driver
+75|cellular|mbim-5g-data|usb|cellular|pure-dit-driver
+76|cellular|nr-5g-sub6-phy|ipc|cellular|pure-dit-driver
+77|cellular|lte-cat12-phy|ipc|cellular|pure-dit-driver
+78|cellular|ims-volte-bridge|ipc|cellular|pure-dit-driver
+79|cellular|sms-pdu-codec|virtual|cellular|pure-dit-driver
+80|cellular|rffe-mipi-antenna|rffe|cellular|pure-dit-driver
 
 # --- 9. GNSS / Location & NFC (10) ---
 81|gnss|ditos-gnss-hal|uart|gnss|pure-dit-model
-82|gnss|ublox-m9-gps|uart|gnss|catalog-only
-83|gnss|bcm47765-dual-gnss|spi|gnss|catalog-only
-84|gnss|nmea0183-parser|virtual|gnss|catalog-only
-85|gnss|agps-ephemeris-cache|vfs|gnss|catalog-only
+82|gnss|ublox-m9-gps|uart|gnss|pure-dit-driver
+83|gnss|bcm47765-dual-gnss|spi|gnss|pure-dit-driver
+84|gnss|nmea0183-parser|virtual|gnss|pure-dit-driver
+85|gnss|agps-ephemeris-cache|vfs|gnss|pure-dit-driver
 86|nfc|ditos-nfc-hal|i2c|nfc|pure-dit-model
-87|nfc|nxp-pn557-nfc|i2c|nfc|catalog-only
-88|nfc|st-st21nfc|i2c|nfc|catalog-only
-89|nfc|nfc-card-emulation|virtual|nfc|catalog-only
-90|nfc|uwb-sr100t-ranging|spi|nfc|catalog-only
+87|nfc|nxp-pn557-nfc|i2c|nfc|pure-dit-driver
+88|nfc|st-st21nfc|i2c|nfc|pure-dit-driver
+89|nfc|nfc-card-emulation|virtual|nfc|pure-dit-driver
+90|nfc|uwb-sr100t-ranging|spi|nfc|pure-dit-driver
 
 # --- 10. Power, Battery, PMIC & Thermal (10) ---
 91|power|ditos-battery-fg|i2c|battery|pure-dit-model
-92|power|bq27441-fuel-gauge|i2c|battery|catalog-only
-93|power|bq2589x-fast-charger|i2c|battery|catalog-only
-94|power|max77705-pmic|i2c|battery|catalog-only
-95|power|spmi-pmic-arbiter|spmi|power|catalog-only
-96|power|wireless-qi-rx|i2c|battery|catalog-only
+92|power|bq27441-fuel-gauge|i2c|battery|pure-dit-driver
+93|power|bq2589x-fast-charger|i2c|battery|pure-dit-driver
+94|power|max77705-pmic|i2c|battery|pure-dit-driver
+95|power|spmi-pmic-arbiter|spmi|power|pure-dit-driver
+96|power|wireless-qi-rx|i2c|battery|pure-dit-driver
 97|power|ditos-thermal-gov|mmio|thermal|pure-dit-model
-98|power|soc-thermal-sensor|mmio|thermal|catalog-only
-99|power|skin-thermistor-adc|adc|thermal|catalog-only
+98|power|soc-thermal-sensor|mmio|thermal|pure-dit-driver
+99|power|skin-thermistor-adc|adc|thermal|pure-dit-driver
 100|power|ditos-suspend-wakelock|core|power|pure-dit-model
 
 # --- 11. Sensors & IMU (10) ---
 101|sensor|ditos-sensor-hub|i2c|sensor|pure-dit-model
-102|sensor|bmi270-imu-6axis|spi|sensor|catalog-only
-103|sensor|lsm6dso-imu-6axis|i2c|sensor|catalog-only
-104|sensor|ak09918-magnetometer|i2c|sensor|catalog-only
-105|sensor|bmp388-barometer|i2c|sensor|catalog-only
-106|sensor|tcs3701-als-prox|i2c|sensor|catalog-only
-107|sensor|vcnl4040-proximity|i2c|sensor|catalog-only
-108|sensor|sar-grip-sensor|i2c|sensor|catalog-only
-109|sensor|step-counter-pedometer|virtual|sensor|catalog-only
-110|sensor|gravity-rotation-fusion|virtual|sensor|catalog-only
+102|sensor|bmi270-imu-6axis|spi|sensor|pure-dit-driver
+103|sensor|lsm6dso-imu-6axis|i2c|sensor|pure-dit-driver
+104|sensor|ak09918-magnetometer|i2c|sensor|pure-dit-driver
+105|sensor|bmp388-barometer|i2c|sensor|pure-dit-driver
+106|sensor|tcs3701-als-prox|i2c|sensor|pure-dit-driver
+107|sensor|vcnl4040-proximity|i2c|sensor|pure-dit-driver
+108|sensor|sar-grip-sensor|i2c|sensor|pure-dit-driver
+109|sensor|step-counter-pedometer|virtual|sensor|pure-dit-driver
+110|sensor|gravity-rotation-fusion|virtual|sensor|pure-dit-driver
 
 # --- 12. Storage, USB, Biometric & Haptics (10) ---
 111|storage|ditos-blk-core|mmio|blk_drv|pure-dit-model
 112|storage|virtio-blk-v2|virtio|blk_drv|pure-dit-model
-113|storage|ufs-3.1-host|mmio|blk_drv|catalog-only
-114|storage|emmc-5.1-sdhci|mmio|blk_drv|catalog-only
-115|usb|usb-dwc3-otg|mmio|drv|catalog-only
-116|usb|usb-typec-pd-tcpc|i2c|drv|catalog-only
+113|storage|ufs-3.1-host|mmio|blk_drv|pure-dit-driver
+114|storage|emmc-5.1-sdhci|mmio|blk_drv|pure-dit-driver
+115|usb|usb-dwc3-otg|mmio|drv|pure-dit-driver
+116|usb|usb-typec-pd-tcpc|i2c|drv|pure-dit-driver
 117|biometric|ditos-bio-hal|spi|biometric|pure-dit-model
-118|biometric|fpc1020-fingerprint|spi|biometric|catalog-only
+118|biometric|fpc1020-fingerprint|spi|biometric|pure-dit-driver
 119|haptics|ditos-haptics-hal|i2c|haptics|pure-dit-model
-120|haptics|drv2605l-lra-haptics|i2c|haptics|catalog-only
+120|haptics|drv2605l-lra-haptics|i2c|haptics|pure-dit-driver

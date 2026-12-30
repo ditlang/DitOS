@@ -1,0 +1,15 @@
+# DitOS Mobile Driver: mipi-dsi-host (id=14, category=display, bus=dsi)
+# HAL subsystem: display | Expected chip signature: 4334
+# Standard Driver ABI: f1=init, f2=probe, f3=set_luma, f4=pm | Range: [0..255] lvl
+
+# f1: mipi-dsi-host_init() -> allocates 6-slot driver state descriptor
+f1 >i S L0 H#6 S [ 0 #14 S [ + 0 #1 #8 S [ + 0 #2 #0 S [ + 0 #3 #128 S [ + 0 #4 #0 S [ + 0 #5 #0 0
+
+# f2: mipi-dsi-host_probe(drv, chip_sig) -> verifies HW ID, sets state=READY(1) or records error
+f2 ii>i ~ = 1 #4334 S [ + 0 #2 #1 #1 S [ + 0 #5 + ] + 0 #5 #1 #0
+
+# f3: mipi-dsi-host_set_luma(drv, val) -> clamps val to [0..255] lvl when READY
+f3 ii>i ~ = ] + 0 #2 #1 S L2 ~ < 1 #0 #0 ~ > 1 #255 #255 1 S [ + 0 #3 2 S [ + 0 #4 + ] + 0 #4 #1 2 #-1
+
+# f4: mipi-dsi-host_pm(drv, mode) -> power state transition (0=off, 1=active, 2=suspend)
+f4 ii>i ~ < 1 #0 #-1 ~ > 1 #2 #-1 S [ + 0 #2 1 1

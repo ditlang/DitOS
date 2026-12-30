@@ -1,0 +1,15 @@
+# DitOS Mobile Driver: sim-iso7816-reader (id=72, category=cellular, bus=uart)
+# HAL subsystem: cellular | Expected chip signature: 5320
+# Standard Driver ABI: f1=init, f2=probe, f3=set_band, f4=pm | Range: [0..255] band
+
+# f1: sim-iso7816-reader_init() -> allocates 6-slot driver state descriptor
+f1 >i S L0 H#6 S [ 0 #72 S [ + 0 #1 #19 S [ + 0 #2 #0 S [ + 0 #3 #4 S [ + 0 #4 #0 S [ + 0 #5 #0 0
+
+# f2: sim-iso7816-reader_probe(drv, chip_sig) -> verifies HW ID, sets state=READY(1) or records error
+f2 ii>i ~ = 1 #5320 S [ + 0 #2 #1 #1 S [ + 0 #5 + ] + 0 #5 #1 #0
+
+# f3: sim-iso7816-reader_set_band(drv, val) -> clamps val to [0..255] band when READY
+f3 ii>i ~ = ] + 0 #2 #1 S L2 ~ < 1 #0 #0 ~ > 1 #255 #255 1 S [ + 0 #3 2 S [ + 0 #4 + ] + 0 #4 #1 2 #-1
+
+# f4: sim-iso7816-reader_pm(drv, mode) -> power state transition (0=off, 1=active, 2=suspend)
+f4 ii>i ~ < 1 #0 #-1 ~ > 1 #2 #-1 S [ + 0 #2 1 1

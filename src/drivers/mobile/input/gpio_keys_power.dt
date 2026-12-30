@@ -1,0 +1,15 @@
+# DitOS Mobile Driver: gpio-keys-power (id=28, category=input, bus=gpio)
+# HAL subsystem: input | Expected chip signature: 4572
+# Standard Driver ABI: f1=init, f2=probe, f3=push_evt, f4=pm | Range: [0..4095] code
+
+# f1: gpio-keys-power_init() -> allocates 6-slot driver state descriptor
+f1 >i S L0 H#6 S [ 0 #28 S [ + 0 #1 #5 S [ + 0 #2 #0 S [ + 0 #3 #0 S [ + 0 #4 #0 S [ + 0 #5 #0 0
+
+# f2: gpio-keys-power_probe(drv, chip_sig) -> verifies HW ID, sets state=READY(1) or records error
+f2 ii>i ~ = 1 #4572 S [ + 0 #2 #1 #1 S [ + 0 #5 + ] + 0 #5 #1 #0
+
+# f3: gpio-keys-power_push_evt(drv, val) -> clamps val to [0..4095] code when READY
+f3 ii>i ~ = ] + 0 #2 #1 S L2 ~ < 1 #0 #0 ~ > 1 #4095 #4095 1 S [ + 0 #3 2 S [ + 0 #4 + ] + 0 #4 #1 2 #-1
+
+# f4: gpio-keys-power_pm(drv, mode) -> power state transition (0=off, 1=active, 2=suspend)
+f4 ii>i ~ < 1 #0 #-1 ~ > 1 #2 #-1 S [ + 0 #2 1 1

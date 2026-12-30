@@ -87,6 +87,9 @@ EOF
     shift || true
     "$ROOT/tools/ditos_mobile_ctl.sh" pm drivers "$@"
     ;;
+  test-mobile-drivers)
+    "$ROOT/tools/test_mobile_drivers.sh"
+    ;;
   mvp-run)
     "$ROOT/tools/run_mvp_qemu.sh"
     ;;

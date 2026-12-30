@@ -1,0 +1,15 @@
+# DitOS Mobile Driver: mt7921-wifi6e (id=57, category=wifi, bus=pcie)
+# HAL subsystem: wifi | Expected chip signature: 5065
+# Standard Driver ABI: f1=init, f2=probe, f3=set_channel, f4=pm | Range: [1..165] ch
+
+# f1: mt7921-wifi6e_init() -> allocates 6-slot driver state descriptor
+f1 >i S L0 H#6 S [ 0 #57 S [ + 0 #1 #17 S [ + 0 #2 #0 S [ + 0 #3 #6 S [ + 0 #4 #0 S [ + 0 #5 #0 0
+
+# f2: mt7921-wifi6e_probe(drv, chip_sig) -> verifies HW ID, sets state=READY(1) or records error
+f2 ii>i ~ = 1 #5065 S [ + 0 #2 #1 #1 S [ + 0 #5 + ] + 0 #5 #1 #0
+
+# f3: mt7921-wifi6e_set_channel(drv, val) -> clamps val to [1..165] ch when READY
+f3 ii>i ~ = ] + 0 #2 #1 S L2 ~ < 1 #1 #1 ~ > 1 #165 #165 1 S [ + 0 #3 2 S [ + 0 #4 + ] + 0 #4 #1 2 #-1
+
+# f4: mt7921-wifi6e_pm(drv, mode) -> power state transition (0=off, 1=active, 2=suspend)
+f4 ii>i ~ < 1 #0 #-1 ~ > 1 #2 #-1 S [ + 0 #2 1 1

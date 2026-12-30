@@ -1,0 +1,15 @@
+# DitOS Mobile Driver: arm-gicv3-intc (id=1, category=soc, bus=mmio)
+# HAL subsystem: arch | Expected chip signature: 4113
+# Standard Driver ABI: f1=init, f2=probe, f3=cfg_reg, f4=pm | Range: [1..65535] reg
+
+# f1: arm-gicv3-intc_init() -> allocates 6-slot driver state descriptor
+f1 >i S L0 H#6 S [ 0 #1 S [ + 0 #1 #1 S [ + 0 #2 #0 S [ + 0 #3 #1000 S [ + 0 #4 #0 S [ + 0 #5 #0 0
+
+# f2: arm-gicv3-intc_probe(drv, chip_sig) -> verifies HW ID, sets state=READY(1) or records error
+f2 ii>i ~ = 1 #4113 S [ + 0 #2 #1 #1 S [ + 0 #5 + ] + 0 #5 #1 #0
+
+# f3: arm-gicv3-intc_cfg_reg(drv, val) -> clamps val to [1..65535] reg when READY
+f3 ii>i ~ = ] + 0 #2 #1 S L2 ~ < 1 #1 #1 ~ > 1 #65535 #65535 1 S [ + 0 #3 2 S [ + 0 #4 + ] + 0 #4 #1 2 #-1
+
+# f4: arm-gicv3-intc_pm(drv, mode) -> power state transition (0=off, 1=active, 2=suspend)
+f4 ii>i ~ < 1 #0 #-1 ~ > 1 #2 #-1 S [ + 0 #2 1 1

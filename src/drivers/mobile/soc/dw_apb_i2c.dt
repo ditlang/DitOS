@@ -1,0 +1,15 @@
+# DitOS Mobile Driver: dw-apb-i2c (id=6, category=soc, bus=mmio)
+# HAL subsystem: drv | Expected chip signature: 4198
+# Standard Driver ABI: f1=init, f2=probe, f3=cfg_reg, f4=pm | Range: [1..65535] reg
+
+# f1: dw-apb-i2c_init() -> allocates 6-slot driver state descriptor
+f1 >i S L0 H#6 S [ 0 #6 S [ + 0 #1 #1 S [ + 0 #2 #0 S [ + 0 #3 #1000 S [ + 0 #4 #0 S [ + 0 #5 #0 0
+
+# f2: dw-apb-i2c_probe(drv, chip_sig) -> verifies HW ID, sets state=READY(1) or records error
+f2 ii>i ~ = 1 #4198 S [ + 0 #2 #1 #1 S [ + 0 #5 + ] + 0 #5 #1 #0
+
+# f3: dw-apb-i2c_cfg_reg(drv, val) -> clamps val to [1..65535] reg when READY
+f3 ii>i ~ = ] + 0 #2 #1 S L2 ~ < 1 #1 #1 ~ > 1 #65535 #65535 1 S [ + 0 #3 2 S [ + 0 #4 + ] + 0 #4 #1 2 #-1
+
+# f4: dw-apb-i2c_pm(drv, mode) -> power state transition (0=off, 1=active, 2=suspend)
+f4 ii>i ~ < 1 #0 #-1 ~ > 1 #2 #-1 S [ + 0 #2 1 1

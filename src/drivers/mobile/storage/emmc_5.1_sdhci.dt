@@ -1,0 +1,15 @@
+# DitOS Mobile Driver: emmc-5.1-sdhci (id=114, category=storage, bus=mmio)
+# HAL subsystem: blk_drv | Expected chip signature: 6034
+# Standard Driver ABI: f1=init, f2=probe, f3=io_lba, f4=pm | Range: [0..65535] lba
+
+# f1: emmc-5.1-sdhci_init() -> allocates 6-slot driver state descriptor
+f1 >i S L0 H#6 S [ 0 #114 S [ + 0 #1 #1 S [ + 0 #2 #0 S [ + 0 #3 #0 S [ + 0 #4 #0 S [ + 0 #5 #0 0
+
+# f2: emmc-5.1-sdhci_probe(drv, chip_sig) -> verifies HW ID, sets state=READY(1) or records error
+f2 ii>i ~ = 1 #6034 S [ + 0 #2 #1 #1 S [ + 0 #5 + ] + 0 #5 #1 #0
+
+# f3: emmc-5.1-sdhci_io_lba(drv, val) -> clamps val to [0..65535] lba when READY
+f3 ii>i ~ = ] + 0 #2 #1 S L2 ~ < 1 #0 #0 ~ > 1 #65535 #65535 1 S [ + 0 #3 2 S [ + 0 #4 + ] + 0 #4 #1 2 #-1
+
+# f4: emmc-5.1-sdhci_pm(drv, mode) -> power state transition (0=off, 1=active, 2=suspend)
+f4 ii>i ~ < 1 #0 #-1 ~ > 1 #2 #-1 S [ + 0 #2 1 1

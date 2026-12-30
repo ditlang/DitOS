@@ -72,7 +72,7 @@ with open(sys.argv[1], "r", encoding="utf-8") as f:
         total += 1
         by_cat[parts[1]] += 1
         by_status[parts[5]] += 1
-print(f"total={total} pure-dit-model={by_status['pure-dit-model']} catalog-only={by_status['catalog-only']} categories={len(by_cat)}")
+print(f"total={total} pure-dit-model={by_status['pure-dit-model']} pure-dit-driver={by_status['pure-dit-driver']} catalog-only={by_status['catalog-only']} categories={len(by_cat)}")
 for k in sorted(by_cat):
     print(f"  - {k}: {by_cat[k]}")
 PY

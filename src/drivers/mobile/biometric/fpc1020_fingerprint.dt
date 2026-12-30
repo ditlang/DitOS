@@ -1,0 +1,15 @@
+# DitOS Mobile Driver: fpc1020-fingerprint (id=118, category=biometric, bus=spi)
+# HAL subsystem: biometric | Expected chip signature: 6102
+# Standard Driver ABI: f1=init, f2=probe, f3=score_check, f4=pm | Range: [0..100] score
+
+# f1: fpc1020-fingerprint_init() -> allocates 6-slot driver state descriptor
+f1 >i S L0 H#6 S [ 0 #118 S [ + 0 #1 #4 S [ + 0 #2 #0 S [ + 0 #3 #80 S [ + 0 #4 #0 S [ + 0 #5 #0 0
+
+# f2: fpc1020-fingerprint_probe(drv, chip_sig) -> verifies HW ID, sets state=READY(1) or records error
+f2 ii>i ~ = 1 #6102 S [ + 0 #2 #1 #1 S [ + 0 #5 + ] + 0 #5 #1 #0
+
+# f3: fpc1020-fingerprint_score_check(drv, val) -> clamps val to [0..100] score when READY
+f3 ii>i ~ = ] + 0 #2 #1 S L2 ~ < 1 #0 #0 ~ > 1 #100 #100 1 S [ + 0 #3 2 S [ + 0 #4 + ] + 0 #4 #1 2 #-1
+
+# f4: fpc1020-fingerprint_pm(drv, mode) -> power state transition (0=off, 1=active, 2=suspend)
+f4 ii>i ~ < 1 #0 #-1 ~ > 1 #2 #-1 S [ + 0 #2 1 1

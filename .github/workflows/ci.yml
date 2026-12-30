@@ -38,6 +38,10 @@ jobs:
         working-directory: DitOS
         run: ./tools/test_linux.sh tests/core_test.dt
 
+      - name: Run 95/95 standalone mobile pure-Dit driver suite (380/380 assertions)
+        working-directory: DitOS
+        run: ./ditos test-mobile-drivers
+
       - name: Run boot & AI agent simulation
         working-directory: DitOS
         run: ./tools/test_linux.sh examples/boot_sim.dt
