@@ -1,0 +1,19 @@
+# DitOS / src/drivers/os_net_drv.dt
+# Pure-Dit NIC / VirtIO-net driver state (link, MTU validation, TX/RX/drop accounting)
+# Function IDs: f158..f162
+
+# f158: os_netd_new(mtu) -> allocates NIC driver state (valid MTU 68..9000, default 1500)
+# Layout: [0]=link_up(0), [1]=mtu, [2]=tx_pkts(0), [3]=rx_pkts(0), [4]=tx_drops(0), [5]=rx_drops(0)
+f158 i>i S L1 ~ < 0 #68 #1500 ~ > 0 #9000 #1500 0 S L2 H#6 S [ 2 #0 S [ + 2 #1 1 S [ + 2 #2 #0 S [ + 2 #3 #0 S [ + 2 #4 #0 S [ + 2 #5 #0 2
+
+# f159: os_netd_set_link(nic, up) -> sets link state (0=down, 1=up)
+f159 ii>i S L2 ~ = 1 #0 #0 #1 S [ 0 2 2
+
+# f160: os_netd_tx(nic, pkt_len) -> sends frame if link up and 1 <= pkt_len <= mtu
+f160 ii>i ~ = ] 0 #1 ~ > 1 #0 ~ > 1 ] + 0 #1 S [ + 0 #4 + ] + 0 #4 #1 #0 S [ + 0 #2 + ] + 0 #2 #1 #1 S [ + 0 #4 + ] + 0 #4 #1 #0 S [ + 0 #4 + ] + 0 #4 #1 #0
+
+# f161: os_netd_rx(nic, pkt_len) -> receives frame if link up and 1 <= pkt_len <= mtu
+f161 ii>i ~ = ] 0 #1 ~ > 1 #0 ~ > 1 ] + 0 #1 S [ + 0 #5 + ] + 0 #5 #1 #0 S [ + 0 #3 + ] + 0 #3 #1 #1 S [ + 0 #5 + ] + 0 #5 #1 #0 S [ + 0 #5 + ] + 0 #5 #1 #0
+
+# f162: os_netd_drops(nic) -> returns total TX + RX dropped packets
+f162 i>i + ] + 0 #4 ] + 0 #5

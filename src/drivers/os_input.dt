@@ -1,0 +1,20 @@
+# DitOS / src/drivers/os_input.dt
+# Pure-Dit unified input driver queue (keyboard, mouse, touch, hardware button)
+# Event kinds: 1=KEY, 2=POINTER_MOVE, 3=TOUCH, 4=BUTTON
+# Function IDs: f148..f152
+
+# f148: os_input_new(queue_cap) -> allocates input event queue
+# Layout: [0]=cap, [1]=queued(0), [2]=dropped(0), [3]=last_kind(0), [4]=total_events(0)
+f148 i>i S L1 ~ < 0 #1 #16 0 S L2 H#5 S [ 2 1 S [ + 2 #1 #0 S [ + 2 #2 #0 S [ + 2 #3 #0 S [ + 2 #4 #0 2
+
+# f149: os_input_push(inp, kind) -> enqueues valid event (1..4); drops on overflow or invalid kind
+f149 ii>i ~ < 1 #1 #0 ~ > 1 #4 #0 S L2 ] + 0 #1 ~ < 2 ] 0 S [ + 0 #1 + 2 #1 S [ + 0 #3 1 S [ + 0 #4 + ] + 0 #4 #1 #1 S [ + 0 #2 + ] + 0 #2 #1 #0
+
+# f150: os_input_pop(inp) -> pops one event; returns 1 if popped else 0
+f150 i>i S L1 ] + 0 #1 ~ > 1 #0 S [ + 0 #1 - 1 #1 #1 #0
+
+# f151: os_input_last_kind(inp) -> returns last enqueued event kind
+f151 i>i ] + 0 #3
+
+# f152: os_input_dropped(inp) -> returns total dropped overflow events
+f152 i>i ] + 0 #2

@@ -1,0 +1,20 @@
+# DitOS / src/drivers/os_sensor.dt
+# Pure-Dit IoT/Mobile sensor driver hub (calibration, clamping, threshold alerts)
+# Kinds: 0=TEMP, 1=HUMIDITY, 2=ACCEL, 3=LIGHT, 4=BATTERY
+# Function IDs: f153..f157
+
+# f153: os_sensor_new(kind, cal_offset, alert_hi) -> allocates sensor descriptor
+# Layout: [0]=kind, [1]=cal_offset, [2]=alert_hi, [3]=last_val(0), [4]=alerts(0)
+f153 iii>i S L3 H#5 S [ 3 0 S [ + 3 #1 1 S [ + 3 #2 2 S [ + 3 #3 #0 S [ + 3 #4 #0 3
+
+# f154: os_sensor_read(sns, raw_val) -> applies calibration offset, triggers alert if > alert_hi
+f154 ii>i S L2 + 1 ] + 0 #1 S [ + 0 #3 2 ~ > 2 ] + 0 #2 S [ + 0 #4 + ] + 0 #4 #1 2 2
+
+# f155: os_sensor_alerts(sns) -> returns total threshold alert count
+f155 i>i ] + 0 #4
+
+# f156: os_sensor_last(sns) -> returns last calibrated reading
+f156 i>i ] + 0 #3
+
+# f157: os_sensor_clamp(val, min_v, max_v) -> clamps noisy reading into [min_v, max_v]
+f157 iii>i ~ < 0 1 1 ~ > 0 2 2 0

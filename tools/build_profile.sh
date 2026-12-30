@@ -125,6 +125,12 @@ MOD_FILES = {
     "dma":            "src/drivers/os_dma.dt",
     "fb":             "src/drivers/os_fb.dt",
     "slm":            "src/agent/os_slm.dt",
+    "uart":           "src/drivers/os_uart.dt",
+    "timer":          "src/drivers/os_timer.dt",
+    "input":          "src/drivers/os_input.dt",
+    "sensor":         "src/drivers/os_sensor.dt",
+    "net_drv":        "src/drivers/os_net_drv.dt",
+    "blk_drv":        "src/drivers/os_blk_drv.dt",
 }
 
 DEPS = {

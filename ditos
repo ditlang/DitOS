@@ -53,11 +53,11 @@ case "$cmd" in
   profiles)
     cat <<'EOF'
 Available DitOS profiles (profiles/*.conf):
-  all     -> ALL 31 pure-Dit modules built in together (default: x86_64)
-  iot     -> core,sched,mem,hal,arch,cap,blk,power,sec,crypto (default: rv32imc)
-  server  -> 22 modules incl. ipc,vfs,drv,mmu,smp,tcpip,http,tls,dma (default: x86_64)
-  mobile  -> 30 modules incl. DitNative UI bridge, fb, SLM math (default: aarch64)
-  desktop -> 31 modules incl. DitDesktop UI bridge & agent_infer (default: x86_64)
+  all     -> ALL 37 pure-Dit modules built in together (default: x86_64)
+  iot     -> 14 modules incl. uart,timer,sensor,blk_drv,power,sec,crypto (default: rv32imc)
+  server  -> 26 modules incl. ipc,vfs,drv,mmu,smp,tcpip,http,tls,dma,net_drv,blk_drv (default: x86_64)
+  mobile  -> 36 modules incl. DitNative UI bridge, input, sensor, fb, SLM math (default: aarch64)
+  desktop -> 37 modules incl. DitDesktop UI bridge & agent_infer (default: x86_64)
   custom  -> core,sched,mem,hal,arch + --features f1,f2,...
 EOF
     ;;
@@ -69,6 +69,16 @@ EOF
     "$ROOT/tools/build_profile.sh" all rv32imc
     "$ROOT/tools/build_profile.sh" all aarch64
     "$ROOT/tools/build_profile.sh" all x86_64
+    ;;
+  doctor)
+    "$ROOT/tools/ditos_doctor.sh"
+    ;;
+  mkdisk)
+    shift
+    "$ROOT/tools/ditos_mkdisk.sh" "$@"
+    ;;
+  release)
+    "$ROOT/tools/ditos_release.sh"
     ;;
   mvp-run)
     "$ROOT/tools/run_mvp_qemu.sh"
@@ -93,14 +103,12 @@ EOF
     ;;
   info)
     cat <<'EOF'
-DitOS v0.3.0-mvp (bare-metal, zero Linux, zero OS)
-Language : Dit (ditlang/Dit)
+DitOS v0.4.0-rc1 (bare-metal, zero Linux, zero OS)
+Language : Dit (ditlang/Dit) — 37 pure-Dit modules
 Arches   : rv32im, rv32imc, rv64gc, aarch64, thumbv7em, thumbv6m, x86_64, i686
-Profiles : iot | server | mobile | desktop | custom (--features ...)
-ELFs     : RISC-V (15 KB) | ARM64 (68 KB) | x86_64 (7.2 KB)
-Kernel   : CLINT timer IRQ, trap-frame context save/restore, VirtIO-blk/net/flash
-AI Agent : On-device intent inference + IPC v1 protocol + policy/budget guard
-UI Bridge: Pure-Dit state bridge for DitNative & DitDesktop (src/shell/os_ui_bridge.dt)
+Profiles : all | iot | server | mobile | desktop | custom (--features ...)
+Drivers  : uart, timer, input, sensor, net_drv, blk_drv, fb, dma, virtq
+Tools    : doctor, mkdisk, release, bench, test, sim, mvp-run
 EOF
     ;;
   help|*)
@@ -108,15 +116,19 @@ EOF
 Usage: ./ditos <command>
 
 Commands:
+  doctor                              Check toolchain, profiles & source health
+  mkdisk [path] [size_kb]             Create pre-formatted DITB persistent disk image
+  release                             Package all profiles, ELFs, disk & SHA256SUMS into dist/
   profiles                            List preset build profiles & optional modules
   build-profile <prof> [arch] [opts]  Build only selected modules (e.g. iot rv32imc)
+  build-builtin                       Build ALL 37 modules for rv32imc, aarch64 & x86_64
   build-all-arches                    Build pure-Dit no_std kernel for 8 CPU targets + 3 ELFs
   mvp-build                           Build bare-metal RISC-V MVP ELF
   mvp-build-all                       Build bare-metal RISC-V, ARM64, and x86_64 MVP ELFs
   mvp-run                             Boot DitOS MVP live in QEMU (zero Linux, zero OS)
   check                               Check DitOS pure-Dit modules
   build-boot [target]                 Build freestanding boot_kernel.o (host|rv32imc|thumbv6m|thumbv7em)
-  test                                Compile and run 95/95 deterministic pure-Dit assertions
+  test                                Compile and run 203/203 deterministic pure-Dit assertions
   sim                                 Compile and run boot + AI agent dispatch simulation
   info                                Print DitOS version, target profiles, and subsystem summary
   help                                Show this help message

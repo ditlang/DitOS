@@ -1,0 +1,20 @@
+# DitOS / src/drivers/os_uart.dt
+# Pure-Dit serial/UART driver state: baud validation, RX/TX counters, error tracking
+# Supports: NS16550 (RISC-V), PL011 (ARM64), COM1 (x86_64), MCU UART (IoT)
+# Function IDs: f138..f142
+
+# f138: os_uart_new(baud, rx_cap) -> allocates UART driver state (defaults baud=115200 if invalid)
+# Layout: [0]=baud, [1]=rx_queued, [2]=rx_cap, [3]=tx_bytes, [4]=rx_errors
+f138 ii>i S L2 ~ < 0 #300 #115200 ~ > 0 #921600 #115200 0 S L3 ~ < 1 #1 #16 1 S L4 H#5 S [ 4 2 S [ + 4 #1 #0 S [ + 4 #2 3 S [ + 4 #3 #0 S [ + 4 #4 #0 4
+
+# f139: os_uart_rx_push(uart) -> queues 1 received byte; increments rx_errors & returns 0 if overrun
+f139 i>i S L1 ] + 0 #1 ~ < 1 ] + 0 #2 S [ + 0 #1 + 1 #1 #1 S [ + 0 #4 + ] + 0 #4 #1 #0
+
+# f140: os_uart_rx_pop(uart) -> dequeues 1 byte; returns 1 if available else 0
+f140 i>i S L1 ] + 0 #1 ~ > 1 #0 S [ + 0 #1 - 1 #1 #1 #0
+
+# f141: os_uart_tx(uart, n_bytes) -> records transmitted bytes if n_bytes > 0, else -1
+f141 ii>i ~ < 1 #1 #-1 S L2 + ] + 0 #3 1 S [ + 0 #3 2 2
+
+# f142: os_uart_errors(uart) -> returns total RX overrun/framing error count
+f142 i>i ] + 0 #4

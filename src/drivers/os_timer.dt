@@ -1,0 +1,20 @@
+# DitOS / src/drivers/os_timer.dt
+# Pure-Dit hardware timer & watchdog driver state (CLINT / ARM generic timer / APIC)
+# Function IDs: f143..f147
+
+# f143: os_timer_new(period_ticks, wdt_limit) -> allocates timer + watchdog state
+# Layout: [0]=ticks(0), [1]=period, [2]=wdt_age(0), [3]=wdt_limit, [4]=irqs(0)
+f143 ii>i S L2 ~ < 0 #1 #100 0 S L3 ~ < 1 #1 #1000 1 S L4 H#5 S [ 4 #0 S [ + 4 #1 2 S [ + 4 #2 #0 S [ + 4 #3 3 S [ + 4 #4 #0 4
+
+# f144: os_timer_tick(tmr, delta) -> advances monotonic tick & watchdog age; fires IRQ if period reached
+# Returns: 1 if IRQ due, 0 otherwise, -1 if delta <= 0
+f144 ii>i ~ < 1 #1 #-1 S L2 + ] 0 1 S [ 0 2 S [ + 0 #2 + ] + 0 #2 1 ~ < - 2 * / 2 ] + 0 #1 ] + 0 #1 #1 S [ + 0 #4 + ] + 0 #4 #1 #1 #0
+
+# f145: os_timer_wdt_kick(tmr) -> resets watchdog age to 0
+f145 i>i S [ + 0 #2 #0 #0
+
+# f146: os_timer_wdt_expired(tmr) -> 1 if watchdog age >= wdt_limit, else 0
+f146 i>i ~ < ] + 0 #2 ] + 0 #3 #0 #1
+
+# f147: os_timer_irqs(tmr) -> returns total timer IRQs fired
+f147 i>i ] + 0 #4

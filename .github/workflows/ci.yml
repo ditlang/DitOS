@@ -30,7 +30,11 @@ jobs:
         working-directory: DitOS
         run: ./ditos check
 
-      - name: Run 171/171 pure-Dit assertion suite (Linux ditc + clang)
+      - name: Run toolchain & repo health check (doctor)
+        working-directory: DitOS
+        run: ./ditos doctor
+
+      - name: Run 203/203 pure-Dit assertion suite (Linux ditc + clang)
         working-directory: DitOS
         run: ./tools/test_linux.sh tests/core_test.dt
 
@@ -67,7 +71,7 @@ jobs:
           grep -q "VFS files=3 used=192 bytes" build/qemu_reboot.log
           grep -q "STORAGE virtio-blk checksum=1480 seq=2" build/qemu_reboot.log
 
-      - name: Build modular profiles & full built-in (all 31 modules)
+      - name: Build modular profiles & full built-in (all 37 modules)
         working-directory: DitOS
         run: |
           ./ditos build-profile iot rv32imc
@@ -76,6 +80,12 @@ jobs:
           ./ditos build-profile desktop x86_64
           ./ditos build-profile custom rv32imc --features vfs,agent_infer
           ./ditos build-builtin
+
+      - name: Build release bundle & verify SHA256SUMS
+        working-directory: DitOS
+        run: |
+          ./ditos release
+          (cd dist && sha256sum -c SHA256SUMS)
 
       - name: Build freestanding no_std boot objects
         working-directory: DitOS
