@@ -38,6 +38,10 @@ _start:
     /* Probe QEMU VirtIO-MMIO slots for block storage (ID=2) & network (ID=1) */
     call virtio_blk_probe
     call dit_f9
+    beqz a0, 3f
+    call virtio_blk_init
+    call virtio_blk_read_sb
+3:
     call virtio_net_probe
     call dit_f10
 
@@ -243,6 +247,7 @@ do_sync:
     li a0, 17
     call dit_f4
     beqz a0, sync_flash
+    call virtio_blk_write_sb
     la a0, msg_virtio
     j sync_cont
 sync_flash:
@@ -466,7 +471,178 @@ virtio_blk_probe:
     li a0, 0
     ret
 4:
+    la t5, virtio_blk_base
+    sw t0, 0(t5)
     li a0, 1
+    ret
+
+/* Initialize VirtIO-blk v2 modern split virtqueue 0 */
+virtio_blk_init:
+    la t0, virtio_blk_base
+    lw t0, 0(t0)
+    beqz t0, vbi_ret
+    /* Reset device */
+    sw zero, 0x70(t0)
+    /* ACK (1) | DRIVER (2) */
+    li t1, 3
+    sw t1, 0x70(t0)
+    /* FEATURES_OK (8) -> total 11 */
+    li t1, 11
+    sw t1, 0x70(t0)
+    /* Select queue 0, set size 8 */
+    sw zero, 0x30(t0)
+    li t1, 8
+    sw t1, 0x38(t0)
+    /* Program desc, avail, used ring addresses */
+    la t1, vq_desc
+    sw t1, 0x80(t0)
+    sw zero, 0x84(t0)
+    la t1, vq_avail
+    sw t1, 0x90(t0)
+    sw zero, 0x94(t0)
+    la t1, vq_used
+    sw t1, 0xA0(t0)
+    sw zero, 0xA4(t0)
+    /* QueueReady = 1 */
+    li t1, 1
+    sw t1, 0x44(t0)
+    /* DRIVER_OK (4) -> total 15 */
+    li t1, 15
+    sw t1, 0x70(t0)
+    fence iorw, iorw
+vbi_ret:
+    ret
+
+/* Read sector 0 from VirtIO-blk and restore VFS state via pure-Dit dit_f11 */
+virtio_blk_read_sb:
+    addi sp, sp, -16
+    sw ra, 12(sp)
+    li a0, 0                /* 0 = VIRTIO_BLK_T_IN (READ) */
+    call virtio_blk_rw
+    bnez a0, vbr_done
+    la t0, blk_sector_buf
+    lw a0, 0(t0)            /* magic */
+    lw a1, 4(t0)            /* file_count */
+    lw a2, 8(t0)            /* used_bytes */
+    lw a3, 12(t0)           /* seq */
+    call dit_f11
+vbr_done:
+    lw ra, 12(sp)
+    addi sp, sp, 16
+    ret
+
+/* Pack current VFS superblock from pure-Dit state and write to sector 0 */
+virtio_blk_write_sb:
+    addi sp, sp, -16
+    sw ra, 12(sp)
+    sw s0, 8(sp)
+    la s0, blk_sector_buf
+    li t0, 0x44495442       /* "DITB" magic */
+    sw t0, 0(s0)
+    li a0, 6                /* file_count */
+    call dit_f4
+    sw a0, 4(s0)
+    li a0, 7                /* used_bytes */
+    call dit_f4
+    sw a0, 8(s0)
+    li a0, 15               /* seq */
+    call dit_f4
+    sw a0, 12(s0)
+    li a0, 14               /* checksum */
+    call dit_f4
+    sw a0, 16(s0)
+    li a0, 1                /* 1 = VIRTIO_BLK_T_OUT (WRITE) */
+    call virtio_blk_rw
+    lw s0, 8(sp)
+    lw ra, 12(sp)
+    addi sp, sp, 16
+    ret
+
+/* Execute synchronous 512-byte VirtIO-blk sector 0 request. a0: 0=READ, 1=WRITE -> 0=OK */
+virtio_blk_rw:
+    la t0, virtio_blk_base
+    lw t0, 0(t0)
+    beqz t0, vbrw_err
+
+    /* Build request header */
+    la t1, blk_req_hdr
+    sw a0, 0(t1)            /* type */
+    sw zero, 4(t1)          /* reserved */
+    sw zero, 8(t1)          /* sector low */
+    sw zero, 12(t1)         /* sector high */
+
+    /* Clear status byte to sentinel 0xFF */
+    la t2, blk_status
+    li t3, 0xFF
+    sb t3, 0(t2)
+
+    /* Desc 0: header (16B, NEXT=1) */
+    la t4, vq_desc
+    sw t1, 0(t4)
+    sw zero, 4(t4)
+    li t3, 16
+    sw t3, 8(t4)
+    li t3, 1                /* NEXT */
+    sh t3, 12(t4)
+    li t3, 1
+    sh t3, 14(t4)
+
+    /* Desc 1: data buffer (512B, NEXT=1 | WRITE=2 if READ) */
+    la t1, blk_sector_buf
+    sw t1, 16(t4)
+    sw zero, 20(t4)
+    li t3, 512
+    sw t3, 24(t4)
+    li t3, 1                /* NEXT */
+    bnez a0, 1f
+    ori t3, t3, 2           /* device-writable for READ */
+1:
+    sh t3, 28(t4)
+    li t3, 2
+    sh t3, 30(t4)
+
+    /* Desc 2: status byte (1B, WRITE=2) */
+    sw t2, 32(t4)
+    sw zero, 36(t4)
+    li t3, 1
+    sw t3, 40(t4)
+    li t3, 2                /* WRITE */
+    sh t3, 44(t4)
+    sh zero, 46(t4)
+
+    /* Push desc head 0 into avail ring */
+    la t1, vq_avail
+    lhu t3, 2(t1)           /* avail.idx */
+    andi t5, t3, 7          /* ring slot = idx % 8 */
+    slli t5, t5, 1
+    add t5, t1, t5
+    sh zero, 4(t5)          /* ring[slot] = 0 */
+    fence iorw, iorw
+    addi t3, t3, 1
+    sh t3, 2(t1)            /* avail.idx++ */
+
+    /* Snapshot used.idx before notifying */
+    la t1, vq_used
+    lhu t6, 2(t1)
+    fence iorw, iorw
+
+    /* Notify queue 0 */
+    sw zero, 0x50(t0)
+
+    /* Poll until device advances used.idx */
+    li t3, 1000000
+2:
+    fence iorw, iorw
+    lhu t4, 2(t1)
+    bne t4, t6, 3f
+    addi t3, t3, -1
+    bnez t3, 2b
+vbrw_err:
+    li a0, -1
+    ret
+3:
+    la t2, blk_status
+    lbu a0, 0(t2)           /* 0 = VIRTIO_BLK_S_OK */
     ret
 
 /* Probe QEMU virtio-mmio slots (0x10001000..0x10008000) for net device ID=1 */
@@ -606,3 +782,17 @@ msg_ag_denied: .asciz "AGENT DENY: blocked by risk policy\r\n"
 msg_ag_budget: .asciz "AGENT DENY: token budget exceeded\r\n"
 msg_unknown:   .asciz "Unknown command. Type 'help'.\r\n"
 msg_halt:      .asciz "DitOS halted.\r\n"
+
+.section .bss
+.balign 16
+virtio_blk_base: .word 0
+blk_req_hdr:     .space 16
+blk_status:      .space 4
+.balign 16
+vq_desc:         .space 128
+.balign 16
+vq_avail:        .space 64
+.balign 16
+vq_used:         .space 128
+.balign 16
+blk_sector_buf:  .space 512

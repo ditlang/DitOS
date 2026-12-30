@@ -38,13 +38,15 @@ jobs:
         working-directory: DitOS
         run: ./tools/test_linux.sh examples/boot_sim.dt
 
-      - name: Build pure-Dit kernel across 8 architectures & verify live in QEMU
+      - name: Build pure-Dit kernel across 8 architectures & verify live in QEMU (incl. VirtIO-blk persistence)
         working-directory: DitOS
         run: |
           ./ditos build-all-arches
           dd if=/dev/zero of=build/disk.img bs=512 count=64
           (sleep 0.35; printf "help\nhealth\nstatus\nmem\ntasks\nls\ntouch\nsync\nui\ninfer write\nagent status\nagent read\nagent write\nagent sys\nagent status\nhalt\n") \
-            | timeout 15 qemu-system-riscv32 -machine virt -nographic -bios none -kernel build/ditos-mvp-rv32.elf \
+            | timeout 15 qemu-system-riscv32 -machine virt -nographic -bios none \
+              -global virtio-mmio.force-legacy=false \
+              -kernel build/ditos-mvp-rv32.elf \
               -drive file=build/disk.img,format=raw,if=none,id=hd0 -device virtio-blk-device,drive=hd0 \
               -netdev user,id=net0 -device virtio-net-device,netdev=net0 \
             | tee build/qemu_mvp.log
@@ -55,6 +57,15 @@ jobs:
           grep -q "INFER tool_id=4 confidence=92%" build/qemu_mvp.log
           grep -q "AGENT DENY: blocked by risk policy" build/qemu_mvp.log
           grep -q "DitOS halted." build/qemu_mvp.log
+          # Boot #2: fresh QEMU process, same disk.img -> VFS must persist!
+          printf "ls\nsync\nhalt\n" \
+            | timeout 15 qemu-system-riscv32 -machine virt -nographic -bios none \
+              -global virtio-mmio.force-legacy=false \
+              -kernel build/ditos-mvp-rv32.elf \
+              -drive file=build/disk.img,format=raw,if=none,id=hd0 -device virtio-blk-device,drive=hd0 \
+            | tee build/qemu_reboot.log
+          grep -q "VFS files=3 used=192 bytes" build/qemu_reboot.log
+          grep -q "STORAGE virtio-blk checksum=1480 seq=2" build/qemu_reboot.log
 
       - name: Build modular profiles (iot, server, mobile, desktop, custom)
         working-directory: DitOS
