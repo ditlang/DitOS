@@ -68,12 +68,14 @@ DitOS/
 DitOS boots directly on bare-metal (**zero Linux, zero libc, zero external OS**) with standalone ELF images for **RISC-V (15 KB)**, **ARM64 (68 KB)**, and **x86_64 (7.2 KB)** powered by pure Dit ([kernel/ditos_mvp.dt](kernel/ditos_mvp.dt)):
 
 ```sh
-# Build all 3 bare-metal ELF images (RISC-V, ARM64, x86_64)
-./ditos mvp-build-all
+# Build pure-Dit kernel across ALL 8 targets (rv32im, rv32imc, rv64gc, aarch64, thumbv7em, thumbv6m, x86_64, i686) + 3 ELFs
+./ditos build-all-arches
 
 # Boot interactively in QEMU (zero Linux, zero OS)
 ./ditos mvp-run
 ```
+
+See [docs/MULTI_ARCH.md](docs/MULTI_ARCH.md) for the full architecture matrix and how to add a new CPU target.
 
 Interactive commands inside bare-metal DitOS: `help`, `status`, `mem`, `tasks`, `ls`, `touch`, `sync`, `ui`, `infer <cmd>`, `agent status`, `agent read`, `agent write`, `agent sys`, `halt`.
 
@@ -83,7 +85,7 @@ Interactive commands inside bare-metal DitOS: `help`, `status`, `mem`, `tasks`, 
 # Check pure-Dit modules
 ./ditos check
 
-# Run deterministic 89/89 assertion suite (uses native Dit or Linux ditc.ll + clang)
+# Run deterministic 91/91 assertion suite (uses native Dit or Linux ditc.ll + clang)
 ./ditos test
 
 # Run boot & AI agent dispatch simulation

@@ -1,0 +1,11 @@
+# DitOS / src/hal/os_arch.dt
+# Pure-Dit architecture descriptor helpers (architecture-independent core)
+# Arch IDs: 0=rv32imc, 1=rv64gc, 2=aarch64, 3=thumbv7em, 4=thumbv6m, 5=x86_64, 6=i686
+# Function IDs: f62..f63
+
+# f62: os_arch_bits(arch_id) -> pointer/register width (32 or 64)
+f62 i>i ~ = 0 #1 #64 ~ = 0 #2 #64 ~ = 0 #5 #64 #32
+
+# f63: os_arch_default_profile(arch_id) -> default HAL device profile (0..4)
+# 0=IoT, 1=Mobile, 2=Tablet, 3=Desktop, 4=MiniPC
+f63 i>i ~ = 0 #0 #0 ~ = 0 #1 #4 ~ = 0 #2 #1 ~ = 0 #3 #0 ~ = 0 #4 #0 ~ = 0 #5 #3 ~ = 0 #6 #3 #0

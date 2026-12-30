@@ -30,7 +30,7 @@ jobs:
         working-directory: DitOS
         run: ./ditos check
 
-      - name: Run 89/89 pure-Dit assertion suite (Linux ditc + clang)
+      - name: Run 91/91 pure-Dit assertion suite (Linux ditc + clang)
         working-directory: DitOS
         run: ./tools/test_linux.sh tests/core_test.dt
 
@@ -38,10 +38,10 @@ jobs:
         working-directory: DitOS
         run: ./tools/test_linux.sh examples/boot_sim.dt
 
-      - name: Build bare-metal zero-OS DitOS MVP (RISC-V, ARM64, x86_64) & verify live in QEMU
+      - name: Build pure-Dit kernel across 8 architectures & verify live in QEMU
         working-directory: DitOS
         run: |
-          ./ditos mvp-build-all
+          ./ditos build-all-arches
           dd if=/dev/zero of=build/disk.img bs=512 count=64
           (sleep 0.35; printf "help\nstatus\nmem\ntasks\nls\ntouch\nsync\nui\ninfer write\nagent status\nagent read\nagent write\nagent sys\nagent status\nhalt\n") \
             | timeout 15 qemu-system-riscv32 -machine virt -nographic -bios none -kernel build/ditos-mvp-rv32.elf \
