@@ -13,6 +13,7 @@ An AI-native, universal microkernel operating system written in **[Dit](https://
 ```text
 ditlang/Dit          → Compiler & language (ARM64 bootstrap, LLVM IR, freestanding embedded)
 ditlang/DitOS        → Universal AI-native microkernel OS
+ditlang/DitShield    → Bare-metal security microkernel, honeypot & 9-language SDK
 ditlang/DitNative    → Cross-platform touch UI framework (Mobile & Tablet)
 ditlang/DitDesktop   → Windowed desktop shell framework (Desktop & Mini PC)
 ditlang/DitEditor    → Compact code editor written in Dit
@@ -128,8 +129,10 @@ Build **only the modules your device needs** (unused modules are excluded comple
 - [x] **Bare-metal zero-OS MVP (`v0.3.0-mvp`)**: CLINT timer IRQ + trap-frame context save/restore, VirtIO-blk hardware probe / flash fallback, and standalone ELFs for **RISC-V**, **ARM64**, and **x86_64**
 - [x] Linux native test runner (`tools/test_linux.sh`) with **89/89** passing assertions
 - [x] GitHub Actions CI workflow with automated QEMU VirtIO-blk + CLINT IRQ verification
-- [ ] Real disk sector read/write queue (VirtIO-blk virtqueue) & FAT/littlefs persistence
-- [ ] VirtIO-GPU framebuffer rendering wired to `DitNative` / `DitDesktop`
+- [x] VirtIO-GPU framebuffer + `virtio-input` + frosted-glass blur + AA font (`ditos-gfx-rv32.elf`)
+- [x] Live RV32 images: `ditos-net-ip-rv32.elf`, `ditos-net-dns-rv32.elf`, `ditos-unified-rv32.elf`, `ditos-umode-rv32.elf`, `ditos-preempt-umode-rv32.elf`, `ditos-ditp-loader-rv32.elf`
+- [x] 95 standalone pure-Dit mobile drivers (`src/drivers/mobile/`) + Phases 1–4 modules (`tools/test_phases.sh`)
+- [ ] Full FAT/littlefs persistent filesystem & physical hardware bring-up
 - [ ] On-device quantized SLM / remote LLM host bridge for full generative AI inference
 
 ## License
