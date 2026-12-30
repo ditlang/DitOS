@@ -79,13 +79,31 @@ See [docs/MULTI_ARCH.md](docs/MULTI_ARCH.md) for the full architecture matrix an
 
 Interactive commands inside bare-metal DitOS: `help`, `status`, `mem`, `tasks`, `ls`, `touch`, `sync`, `ui`, `infer <cmd>`, `agent status`, `agent read`, `agent write`, `agent sys`, `halt`.
 
+### Modular Profile & Custom Feature Builder
+
+Build **only the modules your device needs** (unused modules are excluded completely):
+
+```sh
+# List preset profiles & optional modules
+./ditos profiles
+
+# Build minimal preset per device class
+./ditos build-profile iot rv32imc
+./ditos build-profile server x86_64
+./ditos build-profile mobile aarch64
+./ditos build-profile desktop x86_64
+
+# Or pick custom features explicitly
+./ditos build-profile custom rv32imc --features vfs,agent_infer
+```
+
 ### Other Commands
 
 ```sh
 # Check pure-Dit modules
 ./ditos check
 
-# Run deterministic 91/91 assertion suite (uses native Dit or Linux ditc.ll + clang)
+# Run deterministic 95/95 assertion suite (uses native Dit or Linux ditc.ll + clang)
 ./ditos test
 
 # Run boot & AI agent dispatch simulation

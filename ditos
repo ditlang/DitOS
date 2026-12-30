@@ -50,6 +50,20 @@ case "$cmd" in
   build-all-arches)
     "$ROOT/tools/build_all_arches.sh"
     ;;
+  profiles)
+    cat <<'EOF'
+Available DitOS profiles (profiles/*.conf):
+  iot     -> core,sched,mem,hal,arch,cap,blk (default: rv32imc)
+  server  -> core,sched,mem,hal,arch,ipc,cap,vfs,blk (default: x86_64)
+  mobile  -> core,sched,mem,hal,arch,ipc,cap,vfs,blk,shell,ui,agent,agent_proto,agent_dispatch (default: aarch64)
+  desktop -> all 15 modules incl. on-device agent_infer (default: x86_64)
+  custom  -> core,sched,mem,hal,arch + --features f1,f2,...
+EOF
+    ;;
+  build-profile)
+    shift
+    "$ROOT/tools/build_profile.sh" "$@"
+    ;;
   mvp-run)
     "$ROOT/tools/run_mvp_qemu.sh"
     ;;
@@ -76,8 +90,9 @@ case "$cmd" in
 DitOS v0.3.0-mvp (bare-metal, zero Linux, zero OS)
 Language : Dit (ditlang/Dit)
 Arches   : rv32im, rv32imc, rv64gc, aarch64, thumbv7em, thumbv6m, x86_64, i686
+Profiles : iot | server | mobile | desktop | custom (--features ...)
 ELFs     : RISC-V (15 KB) | ARM64 (68 KB) | x86_64 (7.2 KB)
-Kernel   : CLINT timer IRQ, trap-frame context save/restore, VirtIO-blk/flash
+Kernel   : CLINT timer IRQ, trap-frame context save/restore, VirtIO-blk/net/flash
 AI Agent : On-device intent inference + IPC v1 protocol + policy/budget guard
 UI Bridge: Pure-Dit state bridge for DitNative & DitDesktop (src/shell/os_ui_bridge.dt)
 EOF
@@ -87,16 +102,18 @@ EOF
 Usage: ./ditos <command>
 
 Commands:
-  build-all-arches    Build pure-Dit no_std kernel for all 8 CPU targets + 3 ELFs
-  mvp-build           Build bare-metal RISC-V MVP ELF
-  mvp-build-all       Build bare-metal RISC-V, ARM64, and x86_64 MVP ELFs
-  mvp-run             Boot DitOS MVP live in QEMU (zero Linux, zero OS)
-  check               Check DitOS pure-Dit modules
-  build-boot [target] Build freestanding boot_kernel.o (host|rv32imc|thumbv6m|thumbv7em)
-  test                Compile and run 91/91 deterministic pure-Dit assertions
-  sim                 Compile and run boot + AI agent dispatch simulation
-  info                Print DitOS version, target profiles, and subsystem summary
-  help                Show this help message
+  profiles                            List preset build profiles & optional modules
+  build-profile <prof> [arch] [opts]  Build only selected modules (e.g. iot rv32imc)
+  build-all-arches                    Build pure-Dit no_std kernel for 8 CPU targets + 3 ELFs
+  mvp-build                           Build bare-metal RISC-V MVP ELF
+  mvp-build-all                       Build bare-metal RISC-V, ARM64, and x86_64 MVP ELFs
+  mvp-run                             Boot DitOS MVP live in QEMU (zero Linux, zero OS)
+  check                               Check DitOS pure-Dit modules
+  build-boot [target]                 Build freestanding boot_kernel.o (host|rv32imc|thumbv6m|thumbv7em)
+  test                                Compile and run 95/95 deterministic pure-Dit assertions
+  sim                                 Compile and run boot + AI agent dispatch simulation
+  info                                Print DitOS version, target profiles, and subsystem summary
+  help                                Show this help message
 EOF
     ;;
 esac

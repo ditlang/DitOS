@@ -56,6 +56,15 @@ jobs:
           grep -q "AGENT DENY: blocked by risk policy" build/qemu_mvp.log
           grep -q "DitOS halted." build/qemu_mvp.log
 
+      - name: Build modular profiles (iot, server, mobile, desktop, custom)
+        working-directory: DitOS
+        run: |
+          ./ditos build-profile iot rv32imc
+          ./ditos build-profile server x86_64
+          ./ditos build-profile mobile aarch64
+          ./ditos build-profile desktop x86_64
+          ./ditos build-profile custom rv32imc --features vfs,agent_infer
+
       - name: Build freestanding no_std boot objects
         working-directory: DitOS
         run: |
