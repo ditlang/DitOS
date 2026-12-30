@@ -121,6 +121,10 @@ MOD_FILES = {
     "tls":            "src/security/os_tls_state.dt",
     "agent_llm":      "src/agent/os_agent_llm.dt",
     "hw_cfg":         "src/kernel/os_hw_cfg.dt",
+    "crypto":         "src/security/os_crypto.dt",
+    "dma":            "src/drivers/os_dma.dt",
+    "fb":             "src/drivers/os_fb.dt",
+    "slm":            "src/agent/os_slm.dt",
 }
 
 DEPS = {

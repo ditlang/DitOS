@@ -1,0 +1,15 @@
+# DitOS / src/agent/os_slm.dt
+# Pure-Dit quantized integer SLM math primitives (zero FPU, works on RV32IMC / Cortex-M0+)
+# Function IDs: f134..f137
+
+# f134: os_slm_dot2(w0, x0, w1, x1) -> 2-lane integer dot product
+f134 iiii>i + * 0 1 * 2 3
+
+# f135: os_slm_relu(val, min_v, max_v) -> clamped activation in [min_v, max_v]
+f135 iii>i ~ < 0 1 1 ~ > 0 2 2 0
+
+# f136: os_slm_argmax3(s0, s1, s2) -> index (0/1/2) of highest logit
+f136 iii>i ~ < 0 1 ~ < 1 2 #2 #1 ~ < 0 2 #2 #0
+
+# f137: os_slm_kv_bytes(layers, tokens) -> compact quantized KV-cache RAM budget (bytes)
+f137 ii>i * * 0 1 #8

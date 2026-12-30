@@ -1,0 +1,16 @@
+# DitOS / src/drivers/os_fb.dt
+# Pure-Dit linear framebuffer driver helper (VirtIO-GPU / UEFI GOP / bare-metal LCD)
+# Function IDs: f130..f133
+
+# f130: os_fb_new(width, height, bpp_bytes) -> allocates framebuffer state
+# Layout: [0]=width, [1]=height, [2]=bpp_bytes, [3]=frames_presented(0)
+f130 iii>i S L3 H#4 S [ 3 0 S [ + 3 #1 1 S [ + 3 #2 2 S [ + 3 #3 #0 3
+
+# f131: os_fb_pixel_offset(fb, x, y) -> byte offset in linear framebuffer, or -1 if OOB
+f131 iii>i ~ < 1 #0 #-1 ~ < 2 #0 #-1 S L3 ] 0 ~ < 1 3 ~ < 2 ] + 0 #1 * + * 2 3 1 ] + 0 #2 #-1 #-1
+
+# f132: os_fb_buffer_bytes(fb) -> total framebuffer RAM size in bytes
+f132 i>i * * ] 0 ] + 0 #1 ] + 0 #2
+
+# f133: os_fb_present(fb) -> increments presented frame counter
+f133 i>i S L1 + ] + 0 #3 #1 S [ + 0 #3 1 1

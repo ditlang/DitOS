@@ -1,0 +1,16 @@
+# DitOS / src/drivers/os_dma.dt
+# Pure-Dit 64-byte aligned DMA buffer pool allocator (for VirtIO-blk, VirtIO-net, GPU)
+# Function IDs: f126..f129
+
+# f126: os_dma_new(pool_base, pool_size) -> allocates DMA pool descriptor
+# Layout: [0]=pool_base, [1]=pool_size, [2]=used(0), [3]=alloc_count(0)
+f126 ii>i S L2 H#4 S [ 2 0 S [ + 2 #1 1 S [ + 2 #2 #0 S [ + 2 #3 #0 2
+
+# f127: os_dma_alloc(pool, req_bytes) -> 64-byte aligned DMA buffer addr, or -1 if full
+f127 ii>i ~ < 1 #1 #-1 S L2 * / + 1 #63 #64 #64 S L3 ] + 0 #2 S L4 + 3 2 ~ > 4 ] + 0 #1 #-1 S [ + 0 #2 4 S [ + 0 #3 + ] + 0 #3 #1 + ] 0 3
+
+# f128: os_dma_free_bytes(pool) -> remaining unallocated DMA pool bytes
+f128 i>i - ] + 0 #1 ] + 0 #2
+
+# f129: os_dma_allocs(pool) -> total DMA allocations issued
+f129 i>i ] + 0 #3
