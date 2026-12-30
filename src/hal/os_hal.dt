@@ -1,0 +1,19 @@
+# DitOS / src/hal/os_hal.dt
+# Pure-Dit Hardware Abstraction Layer (HAL) device profiles
+# Profiles: 0=IoT, 1=Mobile, 2=Tablet, 3=Desktop, 4=MiniPC
+# Function IDs: f25..f29
+
+# f25: os_hal_min_ram_mb(profile) -> baseline RAM budget in MB
+f25 i>i ~ = 0 #0 #1 ~ = 0 #1 #2048 ~ = 0 #2 #4096 ~ = 0 #3 #4096 ~ = 0 #4 #4096 #1
+
+# f26: os_hal_has_display(profile) -> 0 for headless IoT, 1 for display devices
+f26 i>i ~ = 0 #0 #0 #1
+
+# f27: os_hal_has_touch(profile) -> 1 for Mobile/Tablet, 0 otherwise
+f27 i>i ~ = 0 #1 #1 ~ = 0 #2 #1 #0
+
+# f28: os_hal_has_battery(profile) -> 1 for IoT/Mobile/Tablet, 0 for Desktop/MiniPC
+f28 i>i ~ < 0 #3 #1 #0
+
+# f29: os_hal_max_tasks(profile) -> default scheduler task cap per device class
+f29 i>i ~ = 0 #0 #8 ~ = 0 #1 #64 ~ = 0 #2 #96 ~ = 0 #3 #256 ~ = 0 #4 #128 #8

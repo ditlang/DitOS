@@ -1,0 +1,19 @@
+# DitOS / src/kernel/os_sched.dt
+# Pure-Dit deterministic round-robin task scheduler
+# Function IDs: f15..f19
+
+# f15: os_sched_new(max_tasks, quantum_ms) -> allocates scheduler state
+# Layout: [0]=max_tasks, [1]=active_count, [2]=current_pid, [3]=quantum_ms, [4]=preemptions
+f15 ii>i S L2 H#5 S [ 2 0 S [ + 2 #1 #0 S [ + 2 #2 #0 S [ + 2 #3 1 S [ + 2 #4 #0 2
+
+# f16: os_sched_spawn(sched) -> spawns task if below max_tasks, returns pid or -1
+f16 i>i S L1 ] + 0 #1 ~ < 1 ] 0 S L2 + 1 #1 S [ + 0 #1 2 2 #-1
+
+# f17: os_sched_next(sched) -> selects next runnable pid (round-robin), 0 if idle
+f17 i>i S L1 ] + 0 #1 ~ = 1 #0 #0 S L2 ] + 0 #2 S L3 ~ < 2 1 + 2 #1 #1 S [ + 0 #2 3 S [ + 0 #4 + ] + 0 #4 #1 3
+
+# f18: os_sched_active(sched) -> returns active task count
+f18 i>i ] + 0 #1
+
+# f19: os_sched_preemptions(sched) -> returns total preemption count
+f19 i>i ] + 0 #4

@@ -1,0 +1,25 @@
+# DitOS / src/agent/os_agent.dt
+# Pure-Dit native AI Agent runtime: policy guard, risk levels, and token budget
+# Modes: 0=off, 1=assist (human confirm), 2=auto (bounded autonomy)
+# Risk levels: 0=readonly, 1=safe_write, 2=system
+# Function IDs: f35..f40
+
+# f35: os_agent_new(mode, risk_limit, token_budget) -> allocates agent runtime state
+# Layout: [0]=mode, [1]=risk_limit, [2]=token_budget, [3]=tokens_used,
+#         [4]=approved_calls, [5]=blocked_calls
+f35 iii>i S L3 H#6 S [ 3 0 S [ + 3 #1 1 S [ + 3 #2 2 S [ + 3 #3 #0 S [ + 3 #4 #0 S [ + 3 #5 #0 3
+
+# f36: os_agent_can_exec(agent, req_risk) -> 1 if active and within risk policy
+f36 ii>i ~ = ] 0 #0 #0 #0 ~ > 1 ] + 0 #1 #0 #1
+
+# f37: os_agent_dispatch(agent, req_risk, est_tokens) -> enforces policy + budget
+f37 iii>i ~ < 2 #0 S [ + 0 #5 + ] + 0 #5 #1 #0 ~ = c36 0 1 #0 S [ + 0 #5 + ] + 0 #5 #1 #0 S L3 + ] + 0 #3 2 ~ > 3 ] + 0 #2 S [ + 0 #5 + ] + 0 #5 #1 #0 S [ + 0 #3 3 S [ + 0 #4 + ] + 0 #4 #1 #1
+
+# f38: os_agent_budget_left(agent) -> remaining token budget
+f38 i>i - ] + 0 #2 ] + 0 #3
+
+# f39: os_agent_approved(agent) -> total approved agent tool calls
+f39 i>i ] + 0 #4
+
+# f40: os_agent_blocked(agent) -> total blocked agent tool calls
+f40 i>i ] + 0 #5

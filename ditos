@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")" && pwd)"
+DIT_DIR="${DIT_DIR:-$ROOT/../Dit}"
+DIT_BIN="${DIT_BIN:-$DIT_DIR/dit}"
+
+cmd="${1:-help}"
+
+check_dit() {
+  if [[ -x "$DIT_BIN" ]] && [[ -f "$DIT_DIR/build/dit" ]]; then
+    "$DIT_BIN" check "$1"
+  elif [[ -f "$DIT_DIR/tools/dit_ir.py" ]]; then
+    python3 "$DIT_DIR/tools/dit_ir.py" --check "$1"
+  else
+    echo "error: Dit compiler not found (set DIT_DIR=/path/to/Dit)" >&2
+    exit 1
+  fi
+}
+
+case "$cmd" in
+  check)
+    echo "Checking DitOS core modules..."
+    if [[ -x "$DIT_BIN" ]] && [[ -f "$DIT_DIR/build/dit" ]]; then
+      "$DIT_BIN" check "$ROOT/tests/core_test.dt"
+      "$DIT_BIN" check "$ROOT/examples/boot_sim.dt"
+    else
+      # Subset check via dit_ir.py when native macOS binary is unavailable
+      python3 "$DIT_DIR/tools/dit_ir.py" --check "$ROOT/src/hal/os_hal.dt"
+      python3 "$DIT_DIR/tools/dit_ir.py" --check "$ROOT/src/shell/os_shell.dt"
+      echo "note: full multi-module check requires native Dit binary ($DIT_DIR/build/dit)"
+    fi
+    ;;
+  test)
+    if [[ -x "$DIT_BIN" ]] && [[ -f "$DIT_DIR/build/dit" ]]; then
+      mkdir -p "$ROOT/build"
+      "$DIT_BIN" compile "$ROOT/tests/core_test.dt" "$ROOT/build/core_test"
+      "$ROOT/build/core_test"
+    else
+      echo "error: native Dit binary required to execute tests/core_test.dt" >&2
+      exit 1
+    fi
+    ;;
+  sim)
+    if [[ -x "$DIT_BIN" ]] && [[ -f "$DIT_DIR/build/dit" ]]; then
+      mkdir -p "$ROOT/build"
+      "$DIT_BIN" compile "$ROOT/examples/boot_sim.dt" "$ROOT/build/boot_sim"
+      "$ROOT/build/boot_sim"
+    else
+      echo "error: native Dit binary required to execute examples/boot_sim.dt" >&2
+      exit 1
+    fi
+    ;;
+  info)
+    cat <<'EOF'
+DitOS v0.1.0-alpha
+Language : Dit (ditlang/Dit)
+Targets  : IoT (0) | Mobile (1) | Tablet (2) | Desktop (3) | Mini PC (4)
+AI Agent : Native policy-guarded runtime (src/agent/os_agent.dt)
+EOF
+    ;;
+  help|*)
+    cat <<'EOF'
+Usage: ./ditos <command>
+
+Commands:
+  check   Check DitOS pure-Dit modules
+  test    Compile and run 52/52 deterministic pure-Dit assertions
+  sim     Compile and run boot + AI agent dispatch simulation
+  info    Print DitOS version, target profiles, and subsystem summary
+  help    Show this help message
+EOF
+    ;;
+esac

@@ -1,0 +1,12 @@
+# DitOS / examples/boot_sim.dt
+# Minimal boot simulation: Desktop profile (3) -> ready -> spawn tasks -> AI agent dispatch
+
+u src/kernel/os_core.dt
+u src/kernel/os_sched.dt
+u src/kernel/os_mem.dt
+u src/hal/os_hal.dt
+u src/ipc/os_ipc.dt
+u src/agent/os_agent.dt
+u src/shell/os_shell.dt
+
+f0 >v@i S L0 #3 S L1 c10 0 S L2 c11 1 #2 S L3 c15 c29 0 #10 S L4 c35 #1 #1 #1000 S L5 c42 0 S L6 c37 4 #1 #120 S P"DitOS v0.1.0 boot OK | profile=" S p 0 S P"shell_mode=" S p 5 S P"agent_dispatch=" S p 6 S P"agent_budget_left=" p c38 4

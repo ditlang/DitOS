@@ -1,0 +1,16 @@
+# DitOS / src/shell/os_shell.dt
+# Pure-Dit adaptive compositor & UI shell selector
+# Modes: 0=HeadlessCLI (IoT), 1=TouchMobile, 2=TouchSplit (Tablet), 3=WindowedDesktop
+# Function IDs: f42..f45
+
+# f42: os_shell_mode_for_profile(profile) -> default UI shell for HAL profile
+f42 i>i ~ = 0 #0 #0 ~ = 0 #1 #1 ~ = 0 #2 #2 #3
+
+# f43: os_shell_uses_ditnative(mode) -> 1 for touch mobile/tablet shells
+f43 i>i ~ = 0 #1 #1 ~ = 0 #2 #1 #0
+
+# f44: os_shell_uses_ditdesktop(mode) -> 1 for desktop/mini-pc windowed shell
+f44 i>i ~ = 0 #3 #1 #0
+
+# f45: os_shell_supports_agent_overlay(mode) -> 1 when graphical agent HUD is enabled
+f45 i>i ~ > 0 #0 #1 #0

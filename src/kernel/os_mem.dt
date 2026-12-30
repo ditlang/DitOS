@@ -1,0 +1,16 @@
+# DitOS / src/kernel/os_mem.dt
+# Pure-Dit fixed-budget arena/page memory accounting (IoT to Desktop/Mini PC)
+# Function IDs: f20..f23
+
+# f20: os_mem_new(total_kb, page_kb) -> allocates memory manager state
+# Layout: [0]=total_kb, [1]=used_kb, [2]=page_kb, [3]=oom_count
+f20 ii>i S L2 H#4 S [ 2 0 S [ + 2 #1 #0 S [ + 2 #2 1 S [ + 2 #3 #0 2
+
+# f21: os_mem_alloc(mem, req_kb) -> reserves req_kb if available, returns offset or -1
+f21 ii>i ~ < 1 #1 #-1 S L2 ] + 0 #1 S L3 + 2 1 ~ > 3 ] 0 S [ + 0 #3 + ] + 0 #3 #1 #-1 S [ + 0 #1 3 2
+
+# f22: os_mem_free_kb(mem) -> returns remaining free KB
+f22 i>i - ] 0 ] + 0 #1
+
+# f23: os_mem_pressure_pct(mem, warn_pct) -> 1 if usage% >= warn_pct, else 0
+f23 ii>i ~ < ] 0 #1 #1 S L2 / * ] + 0 #1 #100 ] 0 ~ < 2 1 #0 #1

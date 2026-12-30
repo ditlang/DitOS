@@ -1,0 +1,16 @@
+# DitOS / src/ipc/os_ipc.dt
+# Pure-Dit bounded, capability-checked IPC message bus
+# Function IDs: f30..f33
+
+# f30: os_ipc_new(cap_mask, capacity) -> allocates IPC channel state
+# Layout: [0]=cap_mask, [1]=queued, [2]=capacity, [3]=dropped
+f30 ii>i S L2 H#4 S [ 2 0 S [ + 2 #1 #0 S [ + 2 #2 1 S [ + 2 #3 #0 2
+
+# f31: os_ipc_send(bus, allowed_flag) -> enqueues if permitted and not full
+f31 ii>i ~ = 1 #1 S L2 ] + 0 #1 ~ < 2 ] + 0 #2 S [ + 0 #1 + 2 #1 #1 S [ + 0 #3 + ] + 0 #3 #1 #0 S [ + 0 #3 + ] + 0 #3 #1 #0
+
+# f32: os_ipc_recv(bus) -> dequeues one message, returns 1 if received else 0
+f32 i>i S L1 ] + 0 #1 ~ > 1 #0 S [ + 0 #1 - 1 #1 #1 #0
+
+# f33: os_ipc_queued(bus) -> returns pending message count
+f33 i>i ] + 0 #1
