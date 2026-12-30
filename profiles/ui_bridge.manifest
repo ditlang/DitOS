@@ -1,0 +1,19 @@
+# DitOS UI Ecosystem Bridge Manifest
+# Maps DitOS compositor/display contracts to real modules in DitNative, DitDesktop & ditmotion
+# Format: layer|ditos_module|ecosystem_repo|repo_module|purpose
+
+compositor_core|src/ui/os_compositor.dt|DitOS|os_compositor|Layer tree, squircle/blur style, fixed-point springs, 60/120Hz budget guard
+display_vsync|src/drivers/os_display.dt|DitOS|os_display|Panel dimensions, refresh rate, brightness, VSync ticks
+input_events|src/drivers/os_input.dt|DitOS|os_input|Keyboard/touch/pointer event queue for gestures
+haptics_fx|src/drivers/os_haptics.dt|DitOS|os_haptics|Tactile confirmation synced to spring snap points
+mobile_glass|src/shell/os_ui_bridge.dt|DitNative|src/glass.dt|Frosted glass / translucent surface materials
+mobile_sdf_font|src/shell/os_ui_bridge.dt|DitNative|src/sdf.dt|Signed-distance-field crisp scalable typography
+mobile_gestures|src/drivers/os_input.dt|DitNative|src/gesture.dt|Swipe, sheet drag, interruptible navigation gestures
+mobile_ai_hud|src/shell/os_ui_bridge.dt|DitNative|src/ai_ui.dt|Built-in AI Agent HUD & Dynamic Island cards
+mobile_theme|src/ui/os_compositor.dt|DitNative|src/theme.dt|Light/Dark semantic tokens & corner radii
+desktop_surface|src/shell/os_ui_bridge.dt|DitDesktop|src/dd_surface.dt|Desktop window surfaces, shadows & chrome
+desktop_layout|src/shell/os_ui_bridge.dt|DitDesktop|src/dd_layout.dt|Adaptive tiling/floating window layout engine
+desktop_theme|src/ui/os_compositor.dt|DitDesktop|src/dd_theme.dt|Shared macOS-class palette & typography tokens
+motion_springs|src/ui/os_compositor.dt|ditmotion|src/motion.dt|Spring & timeline animation choreography
+motion_easing|src/ui/os_compositor.dt|ditmotion|src/easing.dt|Smooth cubic/spring easing curves
+motion_fx|src/ui/os_compositor.dt|ditmotion|src/fx.dt|Visual transition & blur/glow effects

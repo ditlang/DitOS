@@ -1,0 +1,36 @@
+# DitOS / src/ui/os_compositor.dt
+# Pure-Dit GPU-agnostic compositor contracts: layer tree node, fixed-point spring physics, VSync budget guard
+# Bridges DitOS (os_display.dt / os_fb.dt / os_input.dt) with DitNative, DitDesktop & ditmotion
+# Function IDs: f235..f244
+
+# f235: os_layer_new(x, y, w, h) -> allocates 9-slot compositor layer node (z=0, radius=16, blur=0, alpha=255, visible=1)
+# Layout: [0]=x, [1]=y, [2]=w, [3]=h, [4]=z_index, [5]=corner_r(16), [6]=blur(0), [7]=alpha(255), [8]=visible(1)
+f235 iiii>i S L4 H#9 S [ 4 0 S [ + 4 #1 1 S [ + 4 #2 2 S [ + 4 #3 3 S [ + 4 #4 #0 S [ + 4 #5 #16 S [ + 4 #6 #0 S [ + 4 #7 #255 S [ + 4 #8 #1 4
+
+# f236: os_layer_set_style(layer, corner_r, blur, alpha) -> updates squircle radius, glass blur (0..4), alpha (0..255)
+f236 iiii>i S L4 ~ < 1 #0 #0 1 S L5 ~ < 2 #0 #0 ~ > 2 #4 #4 2 S L6 ~ < 3 #0 #0 ~ > 3 #255 #255 3 S [ + 0 #5 4 S [ + 0 #6 5 S [ + 0 #7 6 #1
+
+# f237: os_layer_set_pos_z(layer, x, y, z_index) -> moves layer position & z-order
+f237 iiii>i S [ 0 1 S [ + 0 #1 2 S [ + 0 #4 3 #1
+
+# f238: os_layer_set_visible(layer, vis) -> toggles visibility (0/1)
+f238 ii>i S L2 ~ = 1 #0 #0 #1 S [ + 0 #8 2 2
+
+# f239: os_layer_visible(layer) -> returns visibility flag (0/1)
+f239 i>i ] + 0 #8
+
+# f240: os_spring_new(initial_milli, target_milli, stiffness, damping) -> allocates 5-slot fixed-point spring (1000=1.0)
+# Layout: [0]=pos, [1]=vel(0), [2]=target, [3]=stiffness(180), [4]=damping(24)
+f240 iiii>i S L4 H#5 S [ 4 0 S [ + 4 #1 #0 S [ + 4 #2 1 S [ + 4 #3 2 S [ + 4 #4 3 4
+
+# f241: os_spring_set_target(spr, target_milli) -> retargets spring mid-flight (interruptible gesture)
+f241 ii>i S [ + 0 #2 1 1
+
+# f242: os_spring_step(spr, dt_ms) -> advances spring physics 1 tick (fixed-point /1000), returns new pos
+f242 ii>i S L2 * - ] + 0 #2 ] 0 ] + 0 #3 S L3 * ] + 0 #1 ] + 0 #4 S L4 / * - 2 3 1 #1000 S L5 + ] + 0 #1 4 S L6 + ] 0 / * 5 1 #1000 S [ 0 6 S [ + 0 #1 5 6
+
+# f243: os_spring_settled(spr, eps_milli) -> returns 1 if |pos - target| <= eps and |vel| <= eps
+f243 ii>i S L2 - ] 0 ] + 0 #2 S L3 ~ < 2 #0 - #0 2 2 S L4 ] + 0 #1 S L5 ~ < 4 #0 - #0 4 4 ~ < 3 + 1 #1 ~ < 5 + 1 #1 #1 #0 #0
+
+# f244: os_frame_budget_ok(frame_us, refresh_hz) -> returns 1 if frame time <= 1_000_000 / refresh_hz (60Hz=16666us, 120Hz=8333us)
+f244 ii>i ~ < 1 #1 #0 ~ < 0 #0 #0 ~ < 0 + / #1000000 1 #1 #1 #0

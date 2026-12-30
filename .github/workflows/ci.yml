@@ -34,7 +34,7 @@ jobs:
         working-directory: DitOS
         run: ./ditos doctor
 
-      - name: Run 258/258 pure-Dit assertion suite (Linux ditc + clang)
+      - name: Run 266/266 pure-Dit assertion suite (Linux ditc + clang)
         working-directory: DitOS
         run: ./tools/test_linux.sh tests/core_test.dt
 
@@ -75,7 +75,7 @@ jobs:
           grep -q "VFS files=3 used=192 bytes" build/qemu_reboot.log
           grep -q "STORAGE virtio-blk checksum=1480 seq=2" build/qemu_reboot.log
 
-      - name: Build modular profiles & full built-in (all 50 modules)
+      - name: Build modular profiles & full built-in (all 51 modules)
         working-directory: DitOS
         run: |
           ./ditos build-profile iot rv32imc

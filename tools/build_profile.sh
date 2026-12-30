@@ -144,6 +144,7 @@ MOD_FILES = {
     "biometric":      "src/drivers/os_biometric.dt",
     "thermal":        "src/drivers/os_thermal.dt",
     "mmio_bind":      "src/drivers/os_mmio_bind.dt",
+    "compositor":     "src/ui/os_compositor.dt",
 }
 
 DEPS = {
