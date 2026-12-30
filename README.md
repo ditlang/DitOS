@@ -63,7 +63,21 @@ DitOS/
 └── ditos                        # Helper CLI (check, build-boot, test, sim, info)
 ```
 
-## Quickstart
+## Quickstart — Bare-Metal Zero-OS MVP (`v0.2.0-mvp`)
+
+DitOS boots directly on bare-metal RISC-V (**zero Linux, zero libc, zero external OS**) with a **12 KB** standalone ELF image whose entire kernel state, command parser, scheduler, memory accounting, VFS, and AI Agent policy run in pure Dit ([kernel/ditos_mvp.dt](kernel/ditos_mvp.dt)):
+
+```sh
+# Build 12 KB bare-metal RISC-V ELF
+./ditos mvp-build
+
+# Boot interactively in QEMU (zero Linux, zero OS)
+./ditos mvp-run
+```
+
+Interactive commands inside bare-metal DitOS: `help`, `status`, `mem`, `tasks`, `ls`, `touch`, `agent status`, `agent read`, `agent write`, `agent sys`, `halt`.
+
+### Other Commands
 
 ```sh
 # Check pure-Dit modules
@@ -77,10 +91,6 @@ DitOS/
 
 # Build freestanding boot_kernel.o via dit embedded (host|rv32imc|thumbv6m|thumbv7em)
 ./ditos build-boot host
-
-# Build ARM64 / RISC-V QEMU UART boot demo objects
-./tools/qemu_uart_demo.sh arm64
-./tools/qemu_uart_demo.sh riscv
 
 # Show OS summary
 ./ditos info
@@ -97,12 +107,13 @@ DitOS/
 - [x] AI Agent IPC `v1` tool-calling protocol (`os_agent_proto.dt`, `docs/AGENT_PROTOCOL.md`)
 - [x] AI Agent tool-calling dispatcher (`os_agent_dispatch.dt`)
 - [x] Adaptive shell selector (`HeadlessCLI`, `DitNative`, `DitDesktop`)
-- [x] Freestanding boot stubs (`ARM64`, `RISC-V`, `x86_64`) & pure-Dit UART boot demo (`boot/`)
+- [x] **Bare-metal zero-OS MVP (`v0.2.0-mvp`)**: 12 KB RISC-V ELF booting live in QEMU with interactive shell, VFS, scheduler, memory accounting & AI Agent guard (`kernel/ditos_mvp.dt`, `boot/riscv/mvp_start.S`)
 - [x] Linux native test runner (`tools/test_linux.sh`) with **77/77** passing assertions
-- [x] GitHub Actions CI workflow (`.github/workflows/ci.yml`)
-- [ ] Full QEMU cross-linked ELF boot images (`arm64`, `riscv`, `x86_64`)
-- [ ] AI Agent local SLM / remote LLM host adapter & live HUD bridge
-- [ ] Hardware drivers & MMU/user-space isolation
+- [x] GitHub Actions CI workflow with automated QEMU bare-metal boot smoke test
+- [ ] Preemptive hardware timer interrupts & real task context switching
+- [ ] Persistent storage (VirtIO-blk / flash) & TCP/IP networking stack
+- [ ] ARM64 & x86_64 bare-metal MVP images + VirtIO-GPU shell (`DitNative` / `DitDesktop`)
+- [ ] On-device SLM / remote LLM host bridge for live AI Agent inference
 
 ## License
 

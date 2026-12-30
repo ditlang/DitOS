@@ -39,6 +39,12 @@ case "$cmd" in
     mkdir -p "$ROOT/build"
     sh "$DIT_DIR/tools/dit-embedded.sh" "$target" "$ROOT/boot/boot_kernel.dt" "$ROOT/build/boot_kernel.o"
     ;;
+  mvp-build)
+    "$ROOT/tools/build_mvp_riscv.sh"
+    ;;
+  mvp-run)
+    "$ROOT/tools/run_mvp_qemu.sh"
+    ;;
   test)
     if [[ -x "$DIT_BIN" ]] && [[ -f "$DIT_DIR/build/dit" ]]; then
       mkdir -p "$ROOT/build"
@@ -59,12 +65,12 @@ case "$cmd" in
     ;;
   info)
     cat <<'EOF'
-DitOS v0.1.0-alpha
+DitOS v0.2.0-mvp (bare-metal, zero Linux, zero OS)
 Language : Dit (ditlang/Dit)
 Targets  : IoT (0) | Mobile (1) | Tablet (2) | Desktop (3) | Mini PC (4)
+MVP      : kernel/ditos_mvp.dt + boot/riscv/mvp_start.S -> 12 KB RISC-V ELF
 AI Agent : Native policy-guarded runtime + IPC v1 protocol + dispatcher (src/agent/)
 VFS/Caps : Pure-Dit VFS quota table (src/fs/) + capability tokens (src/ipc/)
-Boot     : Freestanding boot_kernel.dt + UART demo + ARM64 / RISC-V / x86_64 stubs (boot/)
 EOF
     ;;
   help|*)
@@ -72,6 +78,8 @@ EOF
 Usage: ./ditos <command>
 
 Commands:
+  mvp-build           Build standalone 12 KB bare-metal RISC-V MVP ELF
+  mvp-run             Boot DitOS MVP live in QEMU (zero Linux, zero OS)
   check               Check DitOS pure-Dit modules
   build-boot [target] Build freestanding boot_kernel.o (host|rv32imc|thumbv6m|thumbv7em)
   test                Compile and run 77/77 deterministic pure-Dit assertions
