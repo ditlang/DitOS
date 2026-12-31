@@ -818,8 +818,8 @@ fb_glass_rect:
     /* interior: alpha-blend tint */
     mv a1, s5; mv a2, s6
     j 21f
-20: /* border: crisp alpha-blended highlight */
-    mv a1, s7; li a2, 155
+20: /* border: delicate iOS-style translucent glass rim */
+    mv a1, s7; li a2, 72
 21:
     addi sp, sp, -24
     sw t0, 20(sp); sw t6, 16(sp); sw t4, 12(sp); sw t3, 8(sp); sw t2, 4(sp); sw t1, 0(sp)
@@ -886,54 +886,66 @@ fb_rect_fill:
     j 1b
 3:  ret
 
-/* fb_char_aa(x, y, ch, color, scale) -> SDF-like anti-aliased glyph with soft edge alpha blending */
+/* fb_char_aa(x, y, ch, color, scale) -> true 8-bit AA glyph (scale=1: fnt12 11x16, scale=2: fnt19 16x24). Returns advance width in a0. */
 fb_char_aa:
-    addi sp, sp, -36
-    sw ra, 32(sp); sw s0, 28(sp); sw s1, 24(sp); sw s2, 20(sp); sw s3, 16(sp); sw s4, 12(sp); sw s5, 8(sp); sw s6, 4(sp)
-    mv s0, a0; mv s1, a1; mv s2, a3; mv s3, a4
+    addi sp, sp, -44
+    sw ra, 40(sp); sw s0, 36(sp); sw s1, 32(sp); sw s2, 28(sp)
+    sw s3, 24(sp); sw s4, 20(sp); sw s5, 16(sp); sw s6, 12(sp); sw s7, 8(sp); sw s8, 4(sp)
+
     addi t0, a2, -32
-    bltz t0, 9f
-    li t1, 95; bge t0, t1, 9f
-    li t1, 5; mul t0, t0, t1
-    la s4, font5x7; add s4, s4, t0
+    bltz t0, ch_zero
+    li t1, 95; bge t0, t1, ch_zero
 
-    li s5, 0
-1:  li t0, 5; bge s5, t0, 9f
-    add t1, s4, s5; lbu s6, 0(t1)
-    li t3, 0
-2:  li t0, 7; bge t3, t0, 8f
-    srl t4, s6, t3; andi t4, t4, 1
-    beqz t4, 7f
+    li t2, 2
+    beq a4, t2, ch_bold
+    /* scale 1: FreeSans 12px (11x16 cell, y offset -4 so baseline aligns nicely) */
+    mv s0, a0; addi s1, a1, -4; mv s2, a3
+    li s3, 11; li s4, 16
+    la t3, fnt12_adv; add t3, t3, t0; lbu s8, 0(t3)
+    li t4, 176; mul t0, t0, t4
+    la s5, fnt12_data; add s5, s5, t0
+    j ch_loop
 
-    /* Core solid glyph pixel block (alpha=245) + faint 1px anti-alias right/bottom edge (alpha=72) */
-    mul t5, s5, s3; add t5, s0, t5
-    mul t6, t3, s3; add t6, s1, t6
-    li a0, 0
-    add t0, t6, zero; li t1, FB_W; mul t0, t0, t1; add t0, t0, t5; slli t0, t0, 2; li t1, FB_BASE; add a0, t1, t0
+ch_bold:
+    /* scale 2: FreeSansBold 19px (16x24 cell) */
+    mv s0, a0; addi s1, a1, -4; mv s2, a3
+    li s3, 16; li s4, 24
+    la t3, fnt19_adv; add t3, t3, t0; lbu s8, 0(t3)
+    li t4, 384; mul t0, t0, t4
+    la s5, fnt19_data; add s5, s5, t0
 
-    addi sp, sp, -12; sw t3, 8(sp); sw t5, 4(sp); sw t6, 0(sp)
-    mv a1, s2; li a2, 250
+ch_loop:
+    li s6, 0                        /* dy */
+1:  bge s6, s4, ch_done
+    add t1, s1, s6
+    bltz t1, 4f
+    li t2, FB_H; bge t1, t2, ch_done
+    li s7, 0                        /* dx */
+2:  bge s7, s3, 4f
+    lbu a2, 0(s5); addi s5, s5, 1
+    beqz a2, 3f
+    add t0, s0, s7
+    bltz t0, 3f
+    li t2, FB_W; bge t0, t2, 3f
+    add t1, s1, s6
+    li t2, FB_W; mul t1, t1, t2; add t1, t1, t0; slli t1, t1, 2
+    li t2, FB_BASE; add a0, t2, t1
+    mv a1, s2
     call fb_blend_px
-    lw t6, 0(sp); lw t5, 4(sp); lw t3, 8(sp); addi sp, sp, 12
-
-    li t0, 2; bne s3, t0, 7f
-    /* For scale=2: draw smooth 2x2 coverage with soft AA fringe */
-    addi a0, t5, 1; mv a1, t6; li t1, FB_W; mul a1, a1, t1; add a0, a0, a1; slli a0, a0, 2; li t1, FB_BASE; add a0, t1, a0
-    addi sp, sp, -12; sw t3, 8(sp); sw t5, 4(sp); sw t6, 0(sp); mv a1, s2; li a2, 230; call fb_blend_px; lw t6, 0(sp); lw t5, 4(sp); lw t3, 8(sp); addi sp, sp, 12
-    mv a0, t5; addi a1, t6, 1; li t1, FB_W; mul a1, a1, t1; add a0, a0, a1; slli a0, a0, 2; li t1, FB_BASE; add a0, t1, a0
-    addi sp, sp, -12; sw t3, 8(sp); sw t5, 4(sp); sw t6, 0(sp); mv a1, s2; li a2, 230; call fb_blend_px; lw t6, 0(sp); lw t5, 4(sp); lw t3, 8(sp); addi sp, sp, 12
-    addi a0, t5, 1; addi a1, t6, 1; li t1, FB_W; mul a1, a1, t1; add a0, a0, a1; slli a0, a0, 2; li t1, FB_BASE; add a0, t1, a0
-    addi sp, sp, -12; sw t3, 8(sp); sw t5, 4(sp); sw t6, 0(sp); mv a1, s2; li a2, 165; call fb_blend_px; lw t6, 0(sp); lw t5, 4(sp); lw t3, 8(sp); addi sp, sp, 12
-    addi a0, t5, 2; mv a1, t6; li t1, FB_W; mul a1, a1, t1; add a0, a0, a1; slli a0, a0, 2; li t1, FB_BASE; add a0, t1, a0
-    addi sp, sp, -12; sw t3, 8(sp); sw t5, 4(sp); sw t6, 0(sp); mv a1, s2; li a2, 58; call fb_blend_px; lw t6, 0(sp); lw t5, 4(sp); lw t3, 8(sp); addi sp, sp, 12
-
-7:  addi t3, t3, 1
+3:  addi s7, s7, 1
     j 2b
-8:  addi s5, s5, 1
+4:  bne s7, zero, 5f
+    add s5, s5, s3
+5:  addi s6, s6, 1
     j 1b
-9:
-    lw s6, 4(sp); lw s5, 8(sp); lw s4, 12(sp); lw s3, 16(sp); lw s2, 20(sp); lw s1, 24(sp); lw s0, 28(sp); lw ra, 32(sp)
-    addi sp, sp, 36
+
+ch_zero:
+    li s8, 0
+ch_done:
+    mv a0, s8
+    lw s8, 4(sp); lw s7, 8(sp); lw s6, 12(sp); lw s5, 16(sp)
+    lw s4, 20(sp); lw s3, 24(sp); lw s2, 28(sp); lw s1, 32(sp); lw s0, 36(sp); lw ra, 40(sp)
+    addi sp, sp, 44
     ret
 
 fb_puts_aa:
@@ -944,12 +956,78 @@ fb_puts_aa:
     beqz a2, 2f
     mv a0, s0; mv a1, s1; mv a3, s3; mv a4, s4
     call fb_char_aa
-    li t0, 6; mul t0, t0, s4; add s0, s0, t0
+    add s0, s0, a0                  /* true proportional advance! */
     addi s2, s2, 1
     j 1b
 2:
     lw s4, 4(sp); lw s3, 8(sp); lw s2, 12(sp); lw s1, 16(sp); lw s0, 20(sp); lw ra, 24(sp)
     addi sp, sp, 28
+    ret
+
+/* fb_blit_icon(x, y, icon_ptr) -> blit 44x44 4x-supersampled BGRA iOS squircle icon */
+fb_blit_icon:
+    addi sp, sp, -28
+    sw ra, 24(sp); sw s0, 20(sp); sw s1, 16(sp); sw s2, 12(sp); sw s3, 8(sp); sw s4, 4(sp)
+    mv s0, a0; mv s1, a1; mv s2, a2
+    li s3, 0                        /* dy */
+1:  li t0, 44; bge s3, t0, 9f
+    li s4, 0                        /* dx */
+2:  li t0, 44; bge s4, t0, 8f
+    lw t1, 0(s2); addi s2, s2, 4    /* 0xAARRGGBB */
+    srli a2, t1, 24; andi a2, a2, 255
+    beqz a2, 7f
+    add t2, s1, s3; li t3, FB_W; mul t2, t2, t3; add t2, t2, s0; add t2, t2, s4; slli t2, t2, 2
+    li t3, FB_BASE; add a0, t3, t2
+    mv a1, t1
+    call fb_blend_px
+7:  addi s4, s4, 1; j 2b
+8:  addi s3, s3, 1; j 1b
+9:
+    lw s4, 4(sp); lw s3, 8(sp); lw s2, 12(sp); lw s1, 16(sp); lw s0, 20(sp); lw ra, 24(sp)
+    addi sp, sp, 28
+    ret
+
+/* fb_shadow_rect(x, y, w, h, r, alpha) -> soft translucent drop shadow */
+fb_shadow_rect:
+    addi sp, sp, -40
+    sw ra, 36(sp); sw s0, 32(sp); sw s1, 28(sp); sw s2, 24(sp)
+    sw s3, 20(sp); sw s4, 16(sp); sw s5, 12(sp); sw s6, 8(sp); sw s7, 4(sp)
+    mv s0, a0; mv s1, a1; mv s2, a2; mv s3, a3; mv s4, a4; mv s5, a5
+    mul s6, s4, s4
+    li t6, 0
+1:  bge t6, s3, 9f
+    add t0, s1, t6; li t5, FB_H; bge t0, t5, 8f
+    li t0, 0
+2:  bge t0, s2, 8f
+    add t1, s0, t0; li t5, FB_W; bge t1, t5, 7f
+    li t1, 0
+    blt t0, s4, 10f
+    sub t2, s2, s4; bge t0, t2, 11f
+    j 12f
+10: sub t1, s4, t0; addi t1, t1, -1; j 12f
+11: sub t1, t0, t2
+12: li t3, 0
+    blt t6, s4, 13f
+    sub t2, s3, s4; bge t6, t2, 14f
+    j 15f
+13: sub t3, s4, t6; addi t3, t3, -1; j 15f
+14: sub t3, t6, t2
+15: mul t4, t1, t1; mul t5, t3, t3; add t4, t4, t5
+    bgt t4, s6, 7f
+    add a0, s1, t6; li t5, FB_W; mul a0, a0, t5; add a0, a0, s0; add a0, a0, t0; slli a0, a0, 2
+    li t5, FB_BASE; add a0, a0, t5
+    li a1, 0xFF020617; mv a2, s5
+    addi sp, sp, -24
+    sw t0, 20(sp); sw t6, 16(sp); sw t4, 12(sp); sw t3, 8(sp); sw t2, 4(sp); sw t1, 0(sp)
+    call fb_blend_px
+    lw t1, 0(sp); lw t2, 4(sp); lw t3, 8(sp); lw t4, 12(sp); lw t6, 16(sp); lw t0, 20(sp)
+    addi sp, sp, 24
+7:  addi t0, t0, 1; j 2b
+8:  addi t6, t6, 1; j 1b
+9:
+    lw s7, 4(sp); lw s6, 8(sp); lw s5, 12(sp); lw s4, 16(sp)
+    lw s3, 20(sp); lw s2, 24(sp); lw s1, 28(sp); lw s0, 32(sp); lw ra, 36(sp)
+    addi sp, sp, 40
     ret
 
 /* Draw crisp mouse cursor arrow at (cursor_x, cursor_y) */
@@ -1001,14 +1079,15 @@ wp_put:
     li a0, 14; li a1, 10; la a2, s_menu_l; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
     li a0, 476; li a1, 10; la a2, s_menu_r; li a3, 0xFF86EFAC; li a4, 1; call fb_puts_aa
 
-    /* 3. Left frosted-glass Main App Window */
-    li a0, 28; li a1, 48; li a2, 384; li a3, 324; li a4, 16; li a5, 0xFF0F172A; li a6, 195; li a7, 0xFFCBD5E1
+    /* 3. Soft drop shadow + Left frosted-glass Main App Window */
+    li a0, 32; li a1, 56; li a2, 384; li a3, 324; li a4, 18; li a5, 52; call fb_shadow_rect
+    li a0, 28; li a1, 48; li a2, 384; li a3, 324; li a4, 16; li a5, 0xFF0F172A; li a6, 188; li a7, 0xFFFFFFFF
     call fb_glass_rect
-    li a0, 28; li a1, 48; li a2, 384; li a3, 30; li a4, 14; li a5, 0xFF334155; li a6, 130; li a7, 0xFFE2E8F0
+    li a0, 28; li a1, 48; li a2, 384; li a3, 32; li a4, 14; li a5, 0xFF334155; li a6, 105; li a7, 0xFFFFFFFF
     call fb_glass_rect
-    li a0, 48; li a1, 63; li a2, 5; li a3, 0xFFEF4444; call fb_circle_aa
-    li a0, 64; li a1, 63; li a2, 5; li a3, 0xFFF59E0B; call fb_circle_aa
-    li a0, 80; li a1, 63; li a2, 5; li a3, 0xFF22C55E; call fb_circle_aa
+    li a0, 48; li a1, 64; li a2, 5; li a3, 0xFFFF5F57; call fb_circle_aa
+    li a0, 66; li a1, 64; li a2, 5; li a3, 0xFFFEBC2E; call fb_circle_aa
+    li a0, 84; li a1, 64; li a2, 5; li a3, 0xFF28C840; call fb_circle_aa
 
     /* Dynamic window title per active_app */
     la t0, active_app; lw t1, 0(t0)
@@ -1018,61 +1097,58 @@ wp_put:
 12: li t2, 3; bne t1, t2, 13f; la a2, s_mon_title;   j 16f
 13: li t2, 4; bne t1, t2, 14f; la a2, s_notes_title; j 16f
 14: li t2, 5; bne t1, t2, 16f; la a2, s_set_title
-16: li a0, 98; li a1, 59; li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
+16: li a0, 104; li a1, 60; li a3, 0xFFF1F5F9; li a4, 1; call fb_puts_aa
 
-    /* 4. Right-top frosted-glass DitAI HUD Card */
-    li a0, 428; li a1, 48; li a2, 184; li a3, 180; li a4, 16; li a5, 0xFF0F172A; li a6, 170; li a7, 0xFF7DD3FC
+    /* 4. Right-top soft shadow + frosted-glass DitAI HUD Card */
+    li a0, 432; li a1, 56; li a2, 184; li a3, 180; li a4, 18; li a5, 48; call fb_shadow_rect
+    li a0, 428; li a1, 48; li a2, 184; li a3, 180; li a4, 18; li a5, 0xFF0F172A; li a6, 162; li a7, 0xFFFFFFFF
     call fb_glass_rect
-    li a0, 444; li a1, 66; la a2, s_ai_title; li a3, 0xFF7DD3FC; li a4, 2; call fb_puts_aa
-    li a0, 444; li a1, 96; la a2, s_ai_mode;  li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
-    li a0, 444; li a1, 132; la a2, s_ai_drv;  li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
-    li a0, 444; li a1, 168; li a2, 72; li a3, 28; li a4, 12; li a5, 0xFF0284C7; li a6, 215; li a7, 0xFFBAE6FD
+    li a0, 446; li a1, 64; la a2, s_ai_title; li a3, 0xFFE0F2FE; li a4, 2; call fb_puts_aa
+    li a0, 446; li a1, 98; la a2, s_ai_mode;  li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
+    li a0, 446; li a1, 134; la a2, s_ai_drv;  li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+    li a0, 444; li a1, 168; li a2, 72; li a3, 28; li a4, 14; li a5, 0xFF0284C7; li a6, 225; li a7, 0xFFFFFFFF
     call fb_glass_rect
-    li a0, 468; li a1, 178; la a2, s_btn_r; li a3, 0xFFFFFFFF; li a4, 1; call fb_puts_aa
-    li a0, 524; li a1, 168; li a2, 72; li a3, 28; li a4, 12; li a5, 0xFF059669; li a6, 215; li a7, 0xFFA7F3D0
+    li a0, 463; li a1, 178; la a2, s_btn_r; li a3, 0xFFFFFFFF; li a4, 1; call fb_puts_aa
+    li a0, 524; li a1, 168; li a2, 72; li a3, 28; li a4, 14; li a5, 0xFF059669; li a6, 225; li a7, 0xFFFFFFFF
     call fb_glass_rect
-    li a0, 548; li a1, 178; la a2, s_btn_s; li a3, 0xFFFFFFFF; li a4, 1; call fb_puts_aa
+    li a0, 545; li a1, 178; la a2, s_btn_s; li a3, 0xFFFFFFFF; li a4, 1; call fb_puts_aa
 
-    /* 5. Right-bottom frosted-glass Compositor Card */
-    li a0, 428; li a1, 244; li a2, 184; li a3, 128; li a4, 16; li a5, 0xFF0F172A; li a6, 170; li a7, 0xFFCBD5E1
+    /* 5. Right-bottom soft shadow + frosted-glass Compositor Card */
+    li a0, 432; li a1, 252; li a2, 184; li a3, 128; li a4, 18; li a5, 48; call fb_shadow_rect
+    li a0, 428; li a1, 244; li a2, 184; li a3, 128; li a4, 18; li a5, 0xFF0F172A; li a6, 162; li a7, 0xFFFFFFFF
     call fb_glass_rect
-    li a0, 444; li a1, 260; la a2, s_sp_title; li a3, 0xFF86EFAC; li a4, 1; call fb_puts_aa
-    li a0, 444; li a1, 276; la a2, s_sp_sub;   li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
-    li a0, 444; li a1, 304; li a2, 150; li a3, 1; li a4, 0xFF64748B; call fb_rect_fill
-    li a0, 444; li a1, 344; li a2, 16; li a3, 3; li a4, 0xFF38BDF8; call fb_rect_fill
-    li a0, 458; li a1, 338; li a2, 16; li a3, 3; li a4, 0xFF38BDF8; call fb_rect_fill
-    li a0, 472; li a1, 330; li a2, 16; li a3, 3; li a4, 0xFF38BDF8; call fb_rect_fill
-    li a0, 486; li a1, 321; li a2, 16; li a3, 3; li a4, 0xFF38BDF8; call fb_rect_fill
-    li a0, 500; li a1, 313; li a2, 16; li a3, 3; li a4, 0xFF38BDF8; call fb_rect_fill
-    li a0, 514; li a1, 307; li a2, 18; li a3, 3; li a4, 0xFF38BDF8; call fb_rect_fill
-    li a0, 532; li a1, 304; li a2, 62; li a3, 3; li a4, 0xFF38BDF8; call fb_rect_fill
-    li a0, 444; li a1, 354; la a2, s_sp_foot; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+    li a0, 446; li a1, 260; la a2, s_sp_title; li a3, 0xFF86EFAC; li a4, 1; call fb_puts_aa
+    li a0, 446; li a1, 278; la a2, s_sp_sub;   li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
+    li a0, 446; li a1, 306; li a2, 148; li a3, 1; li a4, 0xFF64748B; call fb_rect_fill
+    li a0, 446; li a1, 344; li a2, 16; li a3, 3; li a4, 0xFF38BDF8; call fb_rect_fill
+    li a0, 460; li a1, 338; li a2, 16; li a3, 3; li a4, 0xFF38BDF8; call fb_rect_fill
+    li a0, 474; li a1, 330; li a2, 16; li a3, 3; li a4, 0xFF38BDF8; call fb_rect_fill
+    li a0, 488; li a1, 321; li a2, 16; li a3, 3; li a4, 0xFF38BDF8; call fb_rect_fill
+    li a0, 502; li a1, 313; li a2, 16; li a3, 3; li a4, 0xFF38BDF8; call fb_rect_fill
+    li a0, 516; li a1, 308; li a2, 18; li a3, 3; li a4, 0xFF38BDF8; call fb_rect_fill
+    li a0, 534; li a1, 305; li a2, 60; li a3, 3; li a4, 0xFF38BDF8; call fb_rect_fill
+    li a0, 446; li a1, 354; la a2, s_sp_foot; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
 
-    /* 6. Floating frosted-glass Dock + 6 clickable AA squircle icons */
-    li a0, 146; li a1, 392; li a2, 348; li a3, 66; li a4, 22; li a5, 0xFF1E293B; li a6, 138; li a7, 0xFFE2E8F0
+    /* 6. Floating frosted-glass Dock with soft shadow + 6 4x-supersampled iOS vector icons */
+    li a0, 150; li a1, 398; li a2, 348; li a3, 66; li a4, 24; li a5, 58; call fb_shadow_rect
+    li a0, 146; li a1, 390; li a2, 348; li a3, 68; li a4, 24; li a5, 0xFF1E293B; li a6, 128; li a7, 0xFFFFFFFF
     call fb_glass_rect
-    li a0, 164; li a1, 404; li a2, 42; li a3, 42; li a4, 12; li a5, 0xFF0EA5E9; li a6, 225; li a7, 0xFFBAE6FD; call fb_glass_rect
-    li a0, 179; li a1, 417; la a2, s_i1; li a3, 0xFFFFFFFF; li a4, 2; call fb_puts_aa
-    li a0, 218; li a1, 404; li a2, 42; li a3, 42; li a4, 12; li a5, 0xFF475569; li a6, 225; li a7, 0xFFCBD5E1; call fb_glass_rect
-    li a0, 233; li a1, 417; la a2, s_i2; li a3, 0xFFFFFFFF; li a4, 2; call fb_puts_aa
-    li a0, 272; li a1, 404; li a2, 42; li a3, 42; li a4, 12; li a5, 0xFF9333EA; li a6, 225; li a7, 0xFFE9D5FF; call fb_glass_rect
-    li a0, 287; li a1, 417; la a2, s_i3; li a3, 0xFFFFFFFF; li a4, 2; call fb_puts_aa
-    li a0, 326; li a1, 404; li a2, 42; li a3, 42; li a4, 12; li a5, 0xFF16A34A; li a6, 225; li a7, 0xFFBBF7D0; call fb_glass_rect
-    li a0, 341; li a1, 417; la a2, s_i4; li a3, 0xFFFFFFFF; li a4, 2; call fb_puts_aa
-    li a0, 380; li a1, 404; li a2, 42; li a3, 42; li a4, 12; li a5, 0xFFD97706; li a6, 225; li a7, 0xFFFDE68A; call fb_glass_rect
-    li a0, 395; li a1, 417; la a2, s_i5; li a3, 0xFFFFFFFF; li a4, 2; call fb_puts_aa
-    li a0, 434; li a1, 404; li a2, 42; li a3, 42; li a4, 12; li a5, 0xFFE11D48; li a6, 225; li a7, 0xFFFECDD3; call fb_glass_rect
-    li a0, 449; li a1, 417; la a2, s_i6; li a3, 0xFFFFFFFF; li a4, 2; call fb_puts_aa
+    li a0, 163; li a1, 400; la a2, ico_files;    call fb_blit_icon
+    li a0, 217; li a1, 400; la a2, ico_shell;    call fb_blit_icon
+    li a0, 271; li a1, 400; la a2, ico_ai;       call fb_blit_icon
+    li a0, 325; li a1, 400; la a2, ico_monitor;  call fb_blit_icon
+    li a0, 379; li a1, 400; la a2, ico_notes;    call fb_blit_icon
+    li a0, 433; li a1, 400; la a2, ico_settings; call fb_blit_icon
 
-    /* Active indicator dot under current Dock icon (0=T@239, 1=F@185, 2=A@293, 3=M@347, 4=N@401, 5=S@455) */
+    /* Sleek white indicator pill under active Dock icon */
     la t0, active_app; lw t1, 0(t0)
-    li a0, 239
-    li t2, 1; bne t1, t2, 21f; li a0, 185; j 26f
-21: li t2, 2; bne t1, t2, 22f; li a0, 293; j 26f
-22: li t2, 3; bne t1, t2, 23f; li a0, 347; j 26f
-23: li t2, 4; bne t1, t2, 24f; li a0, 401; j 26f
-24: li t2, 5; bne t1, t2, 26f; li a0, 455
-26: li a1, 452; li a2, 3; li a3, 0xFFF8FAFC; call fb_circle_aa
+    li a0, 232
+    li t2, 1; bne t1, t2, 21f; li a0, 178; j 26f
+21: li t2, 2; bne t1, t2, 22f; li a0, 286; j 26f
+22: li t2, 3; bne t1, t2, 23f; li a0, 340; j 26f
+23: li t2, 4; bne t1, t2, 24f; li a0, 394; j 26f
+24: li t2, 5; bne t1, t2, 26f; li a0, 448
+26: li a1, 449; li a2, 14; li a3, 3; li a4, 0xFFF8FAFC; call fb_rect_fill
 
     /* 7. Render dynamic text (active app view, HUD budget, cursor) */
     call fb_render_dynamic_text
