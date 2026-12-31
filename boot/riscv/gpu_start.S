@@ -17,6 +17,7 @@
 .equ UART_BASE,       0x10000000
 .equ UART_LSR,        0x10000005
 .equ VIRTIO_MAGIC,    0x74726976
+.equ VIRTIO_BLK_ID,   2
 .equ VIRTIO_GPU_ID,   16
 .equ VIRTIO_INPUT_ID, 18
 
@@ -47,6 +48,14 @@
 .equ BLUR_TMP,    0x80206000   /* scratch buffer for separable frosted-glass blur */
 .equ INP_BASE_0,  0x80210000   /* virtio-input device 0 rings + events */
 .equ INP_BASE_1,  0x80214000   /* virtio-input device 1 rings + events */
+.equ BLK_BASE,    0x80218000   /* virtio-blk v2 rings + header + 512B sector buffer */
+.equ BLK_VQ_DESC, 0x80218000
+.equ BLK_VQ_AVAIL,0x80219000
+.equ BLK_VQ_USED, 0x8021A000
+.equ BLK_REQ_HDR, 0x8021B000
+.equ BLK_STATUS,  0x8021B040
+.equ BLK_SECTOR,  0x8021B200
+.equ DITN_MAGIC,  0x4449544E   /* 'DITN' sector 0 persistence header */
 .equ FB_BASE,     0x80300000   /* 640x480 BGRA32 main scanout framebuffer */
 .equ FB_W,        640
 .equ FB_H,        480
@@ -84,18 +93,31 @@ _start:
     call uart_puts
 
     /* Init default interactive state */
-    la t0, agent_budget; li t1, 850; sw t1, 0(t0)
-    la t0, cursor_x;     li t1, 476; sw t1, 0(t0)
-    la t0, cursor_y;     li t1, 182; sw t1, 0(t0)
-    la t0, term_len;     sw zero, 0(t0)
-    la t0, dirty_flag;   sw zero, 0(t0)
-    la t0, cmd_status;   sw zero, 0(t0)
-    la t0, win_x;        li t1, 28; sw t1, 0(t0)
-    la t0, win_y;        li t1, 48; sw t1, 0(t0)
-    la t0, win_dragging; sw zero, 0(t0)
-    la t0, spot_open;    sw zero, 0(t0)
-    la t0, spot_len;     sw zero, 0(t0)
-    la t0, cc_open;      sw zero, 0(t0)
+    la t0, agent_budget;    li t1, 850; sw t1, 0(t0)
+    la t0, cursor_x;        li t1, 476; sw t1, 0(t0)
+    la t0, cursor_y;        li t1, 182; sw t1, 0(t0)
+    la t0, term_len;        sw zero, 0(t0)
+    la t0, dirty_flag;      sw zero, 0(t0)
+    la t0, cmd_status;      sw zero, 0(t0)
+    la t0, win_x;           li t1, 28; sw t1, 0(t0)
+    la t0, win_y;           li t1, 48; sw t1, 0(t0)
+    la t0, win_dragging;    sw zero, 0(t0)
+    la t0, spot_open;       sw zero, 0(t0)
+    la t0, spot_len;        sw zero, 0(t0)
+    la t0, cc_open;         sw zero, 0(t0)
+    la t0, blk_mmio;        sw zero, 0(t0)
+    la t0, note_save_state; sw zero, 0(t0)
+    la t0, vfs_next_hash;   li t1, 100; sw t1, 0(t0)
+
+    /* Initialize pure-Dit Window Manager v2 (os_wm_v2.dt: dit_f110 + dit_f116) */
+    li a0, FB_W; li a1, FB_H; li a2, 0; li a3, 0
+    call dit_f110
+    la t0, wm2_handle; sw a0, 0(t0)
+    li a1, 0; li a2, 384; li a3, 336
+    call dit_f116
+
+    /* Probe & init VirtIO-blk v2 disk persistence (graceful fallback if absent) */
+    call blk_probe_and_init
 
     call gpu_probe
     beqz a0, no_gpu
@@ -147,6 +169,284 @@ no_gpu:
     call uart_puts
 1:  wfi
     j 1b
+
+/* --- Pure-Dit WM v2 move clamping helper (os_wm_v2.dt: dit_f115 + dit_f119) --- */
+/* a0 = target_x, a1 = target_y -> clamps via dit_f115 and updates win_x/win_y */
+wm2_apply_move:
+    addi sp, sp, -12
+    sw ra, 8(sp); sw s0, 4(sp); sw s1, 0(sp)
+    mv s0, a0; mv s1, a1
+    /* Keep title bar below 28px menu bar */
+    li t0, 32; bge s1, t0, 1f; li s1, 32
+1:  la t0, wm2_handle; lw a0, 0(t0)
+    li a1, 0; mv a2, s0; mv a3, s1
+    call dit_f115
+    la t0, wm2_handle; lw a0, 0(t0)
+    li a1, 0; li a2, 0; li a3, 0
+    call dit_f119
+    la t0, win_x; sw a0, 0(t0)
+    la t0, wm2_handle; lw a0, 0(t0)
+    li a1, 0; li a2, 1; li a3, 0
+    call dit_f119
+    li t0, 32; bge a0, t0, 2f; li a0, 32
+2:  la t0, win_y; sw a0, 0(t0)
+    lw s1, 0(sp); lw s0, 4(sp); lw ra, 8(sp)
+    addi sp, sp, 12
+    ret
+
+/* --- VirtIO-blk v2 MMIO driver (device ID = 2) --- */
+blk_probe_and_init:
+    addi sp, sp, -20
+    sw ra, 16(sp); sw s0, 12(sp); sw s1, 8(sp); sw s2, 4(sp); sw s3, 0(sp)
+    li t0, 0x10001000
+    li t1, 0x10009000
+    li t2, VIRTIO_MAGIC
+    li t3, VIRTIO_BLK_ID
+bpi_scan:
+    bge t0, t1, bpi_done
+    lw t4, MMIO_MAGIC(t0)
+    bne t4, t2, bpi_next
+    lw t4, MMIO_DEVICE_ID(t0)
+    beq t4, t3, bpi_found
+bpi_next:
+    li t5, 0x1000
+    add t0, t0, t5
+    j bpi_scan
+
+bpi_found:
+    la t5, blk_mmio; sw t0, 0(t5)
+    /* Reset, ACK|DRIVER (3), FEATURES_OK (11) */
+    sw zero, MMIO_STATUS(t0)
+    li t1, 3;  sw t1, MMIO_STATUS(t0)
+    li t1, 11; sw t1, MMIO_STATUS(t0)
+    /* Zero virtqueue ring pages */
+    li t2, BLK_VQ_DESC
+    li t3, BLK_VQ_USED
+    li t4, 0x1000
+    add t3, t3, t4
+bpi_zero:
+    bge t2, t3, bpi_vq
+    sw zero, 0(t2)
+    addi t2, t2, 4
+    j bpi_zero
+bpi_vq:
+    sw zero, MMIO_QUEUE_SEL(t0)
+    li t1, 8; sw t1, MMIO_QUEUE_NUM(t0)
+    li t1, BLK_VQ_DESC;  sw t1, MMIO_DESC_LOW(t0);  sw zero, MMIO_DESC_HIGH(t0)
+    li t1, BLK_VQ_AVAIL; sw t1, MMIO_AVAIL_LOW(t0); sw zero, MMIO_AVAIL_HIGH(t0)
+    li t1, BLK_VQ_USED;  sw t1, MMIO_USED_LOW(t0);  sw zero, MMIO_USED_HIGH(t0)
+    li t1, 1;  sw t1, MMIO_QUEUE_READY(t0)
+    li t1, 15; sw t1, MMIO_STATUS(t0)
+    fence iorw, iorw
+
+    /* Read sector 0 into BLK_SECTOR */
+    li a0, 0
+    call blk_rw
+    bnez a0, bpi_fresh
+
+    li s0, BLK_SECTOR
+    lw t0, 0(s0)
+    li t1, DITN_MAGIC
+    bne t0, t1, bpi_fresh
+
+    /* Restore theme_id (clamped 0..2) */
+    lw t0, 4(s0)
+    bgez t0, 1f; li t0, 0
+1:  li t1, 2; ble t0, t1, 2f; li t0, 0
+2:  la t2, theme_id; sw t0, 0(t2)
+
+    /* Restore user_files (clamped 0..3) and register each in pure-Dit VFS */
+    lw s1, 8(s0)
+    bgez s1, 3f; li s1, 0
+3:  li t1, 3; ble s1, t1, 4f; li s1, 3
+4:  la t2, user_files; sw s1, 0(t2)
+    li s2, 0
+bpi_vfs_sync:
+    bge s2, s1, bpi_vfs_done
+    la t0, vfs_next_hash; lw a3, 0(t0); addi t1, a3, 1; sw t1, 0(t0)
+    li a0, 0; li a1, 5; li a2, 0
+    call dit_f140
+    la t0, vfs_node_ids
+    slli t1, s2, 2
+    add t0, t0, t1
+    sw a0, 0(t0)
+    addi s2, s2, 1
+    j bpi_vfs_sync
+bpi_vfs_done:
+
+    /* Restore note_len (clamped 0..160) and note_buf[0..159] */
+    lw s3, 12(s0)
+    bgez s3, 5f; li s3, 0
+5:  li t1, 160; ble s3, t1, 6f; li s3, 160
+6:  la t2, note_len; sw s3, 0(t2)
+    addi t0, s0, 16
+    la t1, note_buf
+    li t2, 0
+    li t3, 160
+bpi_cp_note:
+    bge t2, t3, bpi_cp_done
+    lbu t4, 0(t0)
+    sb t4, 0(t1)
+    addi t0, t0, 1; addi t1, t1, 1; addi t2, t2, 1
+    j bpi_cp_note
+bpi_cp_done:
+    la t1, note_buf; add t1, t1, s3; sb zero, 0(t1)
+    la a0, msg_blk_rest
+    call uart_puts
+    j bpi_done
+
+bpi_fresh:
+    la a0, msg_blk_fresh
+    call uart_puts
+
+bpi_done:
+    lw s3, 0(sp); lw s2, 4(sp); lw s1, 8(sp); lw s0, 12(sp); lw ra, 16(sp)
+    addi sp, sp, 20
+    ret
+
+/* Auto-save only when virtio-blk disk is attached */
+blk_autosave:
+    la t0, blk_mmio; lw t0, 0(t0)
+    beqz t0, 1f
+    addi sp, sp, -4; sw ra, 0(sp)
+    call blk_save_state
+    lw ra, 0(sp); addi sp, sp, 4
+1:  ret
+
+/* Persist theme_id + user_files + note_len + note_buf to sector 0 with 'DITN' magic */
+blk_save_state:
+    addi sp, sp, -12
+    sw ra, 8(sp); sw s0, 4(sp); sw s1, 0(sp)
+    la t0, blk_mmio; lw t0, 0(t0)
+    beqz t0, bss_nodisk
+
+    /* Zero 512B sector buffer */
+    li s0, BLK_SECTOR
+    li t0, 0
+    li t1, 512
+bss_zero:
+    bge t0, t1, bss_pack
+    add t2, s0, t0
+    sw zero, 0(t2)
+    addi t0, t0, 4
+    j bss_zero
+
+bss_pack:
+    li t0, DITN_MAGIC; sw t0, 0(s0)
+    la t0, theme_id;   lw t0, 0(t0); sw t0, 4(s0)
+    la t0, user_files; lw t0, 0(t0); sw t0, 8(s0)
+    la t0, note_len;   lw s1, 0(t0)
+    bgez s1, 1f; li s1, 0
+1:  li t1, 160; ble s1, t1, 2f; li s1, 160
+2:  sw s1, 12(s0)
+    /* Copy 160 bytes from note_buf -> BLK_SECTOR + 16 */
+    la t0, note_buf
+    addi t1, s0, 16
+    li t2, 0
+    li t3, 160
+bss_cp:
+    bge t2, t3, bss_write
+    lbu t4, 0(t0)
+    sb t4, 0(t1)
+    addi t0, t0, 1; addi t1, t1, 1; addi t2, t2, 1
+    j bss_cp
+
+bss_write:
+    li a0, 1                /* 1 = VIRTIO_BLK_T_OUT (WRITE) */
+    call blk_rw
+    bnez a0, bss_err
+    la t0, note_save_state; li t1, 1; sw t1, 0(t0)
+    la a0, msg_blk_saved
+    call uart_puts
+    li a0, 0
+    j bss_ret
+
+bss_nodisk:
+    la t0, note_save_state; li t1, 2; sw t1, 0(t0)
+    li a0, 0
+    j bss_ret
+
+bss_err:
+    la t0, note_save_state; li t1, 2; sw t1, 0(t0)
+    li a0, -1
+bss_ret:
+    lw s1, 0(sp); lw s0, 4(sp); lw ra, 8(sp)
+    addi sp, sp, 12
+    ret
+
+/* Synchronous 512B sector 0 read/write. a0: 0=READ, 1=WRITE -> a0: 0=OK, -1=err */
+blk_rw:
+    la t0, blk_mmio
+    lw t0, 0(t0)
+    beqz t0, brw_err
+
+    /* Request header */
+    li t1, BLK_REQ_HDR
+    sw a0, 0(t1)            /* type */
+    sw zero, 4(t1)          /* reserved */
+    sw zero, 8(t1)          /* sector low */
+    sw zero, 12(t1)         /* sector high */
+
+    /* Status sentinel 0xFF */
+    li t2, BLK_STATUS
+    li t3, 0xFF
+    sb t3, 0(t2)
+
+    /* Desc 0: header (16B, NEXT=1) */
+    li t4, BLK_VQ_DESC
+    sw t1, 0(t4); sw zero, 4(t4)
+    li t3, 16; sw t3, 8(t4)
+    li t3, 1;  sh t3, 12(t4)
+    li t3, 1;  sh t3, 14(t4)
+
+    /* Desc 1: data buffer (512B, NEXT=1 | WRITE=2 if READ) */
+    li t1, BLK_SECTOR
+    sw t1, 16(t4); sw zero, 20(t4)
+    li t3, 512; sw t3, 24(t4)
+    li t3, 1
+    bnez a0, 1f
+    ori t3, t3, 2
+1:  sh t3, 28(t4)
+    li t3, 2;  sh t3, 30(t4)
+
+    /* Desc 2: status byte (1B, WRITE=2) */
+    sw t2, 32(t4); sw zero, 36(t4)
+    li t3, 1;  sw t3, 40(t4)
+    li t3, 2;  sh t3, 44(t4)
+    sh zero, 46(t4)
+
+    /* Push desc head 0 into avail ring */
+    li t1, BLK_VQ_AVAIL
+    lhu t3, 2(t1)
+    andi t5, t3, 7
+    slli t5, t5, 1
+    add t5, t1, t5
+    sh zero, 4(t5)
+    fence iorw, iorw
+    addi t3, t3, 1
+    sh t3, 2(t1)
+
+    /* Snapshot used.idx before notifying */
+    li t1, BLK_VQ_USED
+    lhu t6, 2(t1)
+    fence iorw, iorw
+
+    /* Notify queue 0 */
+    sw zero, MMIO_QUEUE_NOTIFY(t0)
+
+    /* Poll until device advances used.idx */
+    li t3, 1000000
+2:  fence iorw, iorw
+    lhu t4, 2(t1)
+    bne t4, t6, 3f
+    addi t3, t3, -1
+    bnez t3, 2b
+brw_err:
+    li a0, -1
+    ret
+3:  li t2, BLK_STATUS
+    lbu a0, 0(t2)
+    ret
 
 /* --- VirtIO-GPU v2 --- */
 gpu_probe:
@@ -473,23 +773,21 @@ on_abs:
 abs_x:
     li t0, FB_W; mul t1, a3, t0; li t0, 32768; div t1, t1, t0
     la t0, cursor_x; sw t1, 0(t0)
-    /* Live window drag horizontal update */
+    /* Live window drag horizontal update clamped via pure-Dit dit_f115 */
     la t0, win_dragging; lw t2, 0(t0); beqz t2, 1f
-    la t0, drag_dx; lw t2, 0(t0); sub t1, t1, t2
-    li t2, 8;   bge t1, t2, 2f; li t1, 8
-2:  li t2, 240; ble t1, t2, 3f; li t1, 240
-3:  la t0, win_x; sw t1, 0(t0)
+    la t0, drag_dx; lw t2, 0(t0); sub a0, t1, t2
+    la t0, win_y;   lw a1, 0(t0)
+    call wm2_apply_move
 1:  la t0, dirty_flag; li t1, 1; sw t1, 0(t0)
     j he_done
 abs_y:
     li t0, FB_H; mul t1, a3, t0; li t0, 32768; div t1, t1, t0
     la t0, cursor_y; sw t1, 0(t0)
-    /* Live window drag vertical update */
+    /* Live window drag vertical update clamped via pure-Dit dit_f115 */
     la t0, win_dragging; lw t2, 0(t0); beqz t2, 1f
-    la t0, drag_dy; lw t2, 0(t0); sub t1, t1, t2
-    li t2, 32;  bge t1, t2, 2f; li t1, 32
-2:  li t2, 110; ble t1, t2, 3f; li t1, 110
-3:  la t0, win_y; sw t1, 0(t0)
+    la t0, drag_dy; lw t2, 0(t0); sub a1, t1, t2
+    la t0, win_x;   lw a0, 0(t0)
+    call wm2_apply_move
 1:  la t0, dirty_flag; li t1, 1; sw t1, 0(t0)
     j he_done
 
@@ -581,6 +879,7 @@ cc_cycle_theme:
     la t0, theme_id; lw t4, 0(t0); addi t4, t4, 1
     li t3, 3; blt t4, t3, 1f; li t4, 0
 1:  sw t4, 0(t0)
+    call blk_autosave
     la t0, dirty_flag; li t4, 1; sw t4, 0(t0)
     j he_done
 cc_open_spot:
@@ -625,6 +924,7 @@ cycle_theme_now:
     la t0, theme_id; lw t4, 0(t0); addi t4, t4, 1
     li t3, 3; blt t4, t3, 1f; li t4, 0
 1:  sw t4, 0(t0)
+    call blk_autosave
     la t0, dirty_flag; li t4, 1; sw t4, 0(t0); j he_done
 
 chk_menubar:
@@ -750,7 +1050,7 @@ chk_win_inner:
 
 chk_theme_btn:
     /* 5. Theme cycle button inside Settings app (44..220, 290..324) */
-    la t0, active_app; lw t4, 0(t0); li t3, 5; bne t4, t3, chk_file_row
+    la t0, active_app; lw t4, 0(t0); li t3, 5; bne t4, t3, chk_notes_save
     li t3, 44;  blt t1, t3, he_done
     li t3, 220; bgt t1, t3, he_done
     li t3, 290; blt t2, t3, he_done
@@ -758,6 +1058,18 @@ chk_theme_btn:
     la t0, theme_id; lw t4, 0(t0); addi t4, t4, 1
     li t3, 3; blt t4, t3, 1f; li t4, 0
 1:  sw t4, 0(t0)
+    call blk_autosave
+    la t0, dirty_flag; li t4, 1; sw t4, 0(t0)
+    j he_done
+
+chk_notes_save:
+    /* 5b. Notes editor "Save" pill (active_app==4, x: 334..396, y: 92..114) */
+    la t0, active_app; lw t4, 0(t0); li t3, 4; bne t4, t3, chk_file_row
+    li t3, 334; blt t1, t3, he_done
+    li t3, 396; bgt t1, t3, he_done
+    li t3, 92;  blt t2, t3, he_done
+    li t3, 114; bgt t2, t3, he_done
+    call blk_save_state
     la t0, dirty_flag; li t4, 1; sw t4, 0(t0)
     j he_done
 
@@ -769,10 +1081,17 @@ chk_file_row:
 finder_new_file:
     la t0, user_files; lw t4, 0(t0)
     li t3, 3; bge t4, t3, he_done   /* max 3 new user files (rows 6..8) */
+    /* Create file node in pure-Dit VFS (os_vfs_finder.dt: dit_f140) */
+    la t5, vfs_next_hash; lw a3, 0(t5); addi t6, a3, 1; sw t6, 0(t5)
+    li a0, 0; li a1, 5; li a2, 0
+    call dit_f140
+    la t0, user_files; lw t4, 0(t0)
+    la t5, vfs_node_ids; slli t6, t4, 2; add t5, t5, t6; sw a0, 0(t5)
     addi t4, t4, 1; sw t4, 0(t0)
     addi t4, t4, 5                  /* select newly created row (6..8) */
     la t0, file_sel; sw t4, 0(t0)
     la t0, finder_cat; sw zero, 0(t0)
+    call blk_autosave
     la t0, dirty_flag; li t4, 1; sw t4, 0(t0)
     j he_done
 
@@ -780,10 +1099,18 @@ finder_del_file:
     la t0, user_files; lw t4, 0(t0)
     beqz t4, he_done
     addi t4, t4, -1; sw t4, 0(t0)
+    /* Soft-delete node to Trash in pure-Dit VFS (os_vfs_finder.dt: dit_f143) */
+    la t5, vfs_node_ids; slli t6, t4, 2; add t5, t5, t6; lw a0, 0(t5)
+    sw zero, 0(t5)
+    blez a0, 2f
+    li a1, 0; li a2, 0; li a3, 0
+    call dit_f143
+2:  la t0, user_files; lw t4, 0(t0)
     la t0, file_sel; lw t3, 0(t0)
     addi t5, t4, 6
     blt t3, t5, 1f; li t3, 0; sw t3, 0(t0)
-1:  la t0, dirty_flag; li t4, 1; sw t4, 0(t0)
+1:  call blk_autosave
+    la t0, dirty_flag; li t4, 1; sw t4, 0(t0)
     j he_done
 
 chk_finder_sb:
@@ -891,6 +1218,7 @@ tp_spot_exec:
 tp_chk_notes:
     /* 2. If active_app == 4 (Notes editor), handle multi-line typing into note_buf (up to 160 bytes) */
     la t0, active_app; lw t1, 0(t0); li t2, 4; bne t1, t2, tp_shell
+    li t2, 19; beq a0, t2, tp_note_save   /* Ctrl+S -> save to virtio-blk */
     li t2, 27; beq a0, t2, tp_note_esc
     la t0, note_len; lw t1, 0(t0)
     li t2, 8;  beq a0, t2, tp_note_bs
@@ -901,19 +1229,28 @@ tp_chk_notes:
     la t3, note_buf; add t3, t3, t1
     sb a0, 0(t3); sb zero, 1(t3)
     addi t1, t1, 1; sw t1, 0(t0)
+    la t0, note_save_state; sw zero, 0(t0)
     la t0, dirty_flag; li t1, 1; sw t1, 0(t0)
     j tp_done
+tp_note_save:
+    addi sp, sp, -4; sw ra, 0(sp)
+    call blk_save_state
+    lw ra, 0(sp); addi sp, sp, 4
+    la t0, dirty_flag; li t1, 1; sw t1, 0(t0)
+    ret
 tp_note_nl:
     li t2, 160; bge t1, t2, tp_done
     la t3, note_buf; add t3, t3, t1
     li t2, 10; sb t2, 0(t3); sb zero, 1(t3)
     addi t1, t1, 1; sw t1, 0(t0)
+    la t0, note_save_state; sw zero, 0(t0)
     la t0, dirty_flag; li t1, 1; sw t1, 0(t0)
     j tp_done
 tp_note_bs:
     beqz t1, tp_done
     addi t1, t1, -1; sw t1, 0(t0)
     la t3, note_buf; add t3, t3, t1; sb zero, 0(t3)
+    la t0, note_save_state; sw zero, 0(t0)
     la t0, dirty_flag; li t1, 1; sw t1, 0(t0)
     j tp_done
 tp_note_esc:
@@ -952,13 +1289,14 @@ tp_bs:
     la t0, dirty_flag; li t1, 1; sw t1, 0(t0)
     j tp_done
 tp_exec:
-    /* Command match on first char: h/t/a/c + f/m/n/s + g=theme + j/k/w/d/1..5 + o=menu x=ctx z=max p=spot u=cc v=move */
+    /* Command match on first char: h/t/a/c/b + f/m/n/s + g=theme + j/k/w/d/1..5 + o=menu x=ctx z=max p=spot u=cc v=move */
     la t3, term_buf
     lbu t4, 0(t3)
     li t5, 'h'; beq t4, t5, ex_health
     li t5, 't'; beq t4, t5, ex_test
     li t5, 'a'; beq t4, t5, ex_agent
     li t5, 'c'; beq t4, t5, ex_clear
+    li t5, 'b'; beq t4, t5, ex_blk_save
     li t5, 'f'; beq t4, t5, ex_app_files
     li t5, 'm'; beq t4, t5, ex_app_mon
     li t5, 'n'; beq t4, t5, ex_app_notes
@@ -983,6 +1321,11 @@ tp_exec:
     la t0, cmd_status; li t5, 1; sw t5, 0(t0); j ex_clr_buf
 ex_health:    la t0, active_app; sw zero, 0(t0); la t0, cmd_status; li t5, 1; sw t5, 0(t0); j ex_clr_buf
 ex_test:      la t0, active_app; sw zero, 0(t0); la t0, cmd_status; li t5, 4; sw t5, 0(t0); j ex_clr_buf
+ex_blk_save:
+    addi sp, sp, -4; sw ra, 0(sp)
+    call blk_save_state
+    lw ra, 0(sp); addi sp, sp, 4
+    j ex_clr_buf
 ex_agent:
     la t0, active_app; li t5, 2; sw t5, 0(t0)
     la t0, agent_budget; lw t6, 0(t0); addi t6, t6, -50
@@ -999,6 +1342,9 @@ ex_theme:
     li t6, 3; blt t5, t6, 1f; li t5, 0
 1:  sw t5, 0(t0)
     la t0, active_app; li t5, 5; sw t5, 0(t0)
+    addi sp, sp, -4; sw ra, 0(sp)
+    call blk_autosave
+    lw ra, 0(sp); addi sp, sp, 4
     j ex_clr_buf
 ex_file_next:
     la t0, active_app; li t5, 1; sw t5, 0(t0)
@@ -1017,15 +1363,31 @@ ex_file_new:
     la t0, finder_cat; sw zero, 0(t0)
     la t0, user_files; lw t5, 0(t0)
     li t6, 3; bge t5, t6, ex_clr_buf
+    addi sp, sp, -4; sw ra, 0(sp)
+    la t0, vfs_next_hash; lw a3, 0(t0); addi t1, a3, 1; sw t1, 0(t0)
+    li a0, 0; li a1, 5; li a2, 0
+    call dit_f140
+    la t0, user_files; lw t5, 0(t0)
+    la t1, vfs_node_ids; slli t2, t5, 2; add t1, t1, t2; sw a0, 0(t1)
     addi t5, t5, 1; sw t5, 0(t0)
     addi t5, t5, 5; la t0, file_sel; sw t5, 0(t0)
+    call blk_autosave
+    lw ra, 0(sp); addi sp, sp, 4
     j ex_clr_buf
 ex_file_del:
     la t0, active_app; li t5, 1; sw t5, 0(t0)
     la t0, user_files; lw t5, 0(t0)
     beqz t5, ex_clr_buf
     addi t5, t5, -1; sw t5, 0(t0)
-    la t0, file_sel; sw zero, 0(t0)
+    addi sp, sp, -4; sw ra, 0(sp)
+    la t1, vfs_node_ids; slli t2, t5, 2; add t1, t1, t2; lw a0, 0(t1)
+    sw zero, 0(t1)
+    blez a0, 1f
+    li a1, 0; li a2, 0; li a3, 0
+    call dit_f143
+1:  la t0, file_sel; sw zero, 0(t0)
+    call blk_autosave
+    lw ra, 0(sp); addi sp, sp, 4
     j ex_clr_buf
 ex_cat_0: la t0, finder_cat; li t5, 0; j ex_cat_go
 ex_cat_1: la t0, finder_cat; li t5, 1; j ex_cat_go
@@ -1070,19 +1432,16 @@ ex_cc_tog:
     la t0, spot_open; sw zero, 0(t0)
     j ex_clr_buf
 ex_win_move:
-    /* Cycle window position: (28,48) -> (76,62) -> (18,54) -> (28,48) */
+    /* Cycle window position clamped via pure-Dit dit_f115: (28,48) -> (76,62) -> (18,54) -> (28,48) */
     la t0, win_x; lw t5, 0(t0)
-    la t1, win_y
     li t6, 28; beq t5, t6, 1f
     li t6, 76; beq t5, t6, 2f
-    li t5, 28; sw t5, 0(t0)
-    li t5, 48; sw t5, 0(t1)
-    j ex_clr_buf
-1:  li t5, 76; sw t5, 0(t0)
-    li t5, 62; sw t5, 0(t1)
-    j ex_clr_buf
-2:  li t5, 18; sw t5, 0(t0)
-    li t5, 54; sw t5, 0(t1)
+    li a0, 28; li a1, 48; j 3f
+1:  li a0, 76; li a1, 62; j 3f
+2:  li a0, 18; li a1, 54
+3:  addi sp, sp, -4; sw ra, 0(sp)
+    call wm2_apply_move
+    lw ra, 0(sp); addi sp, sp, 4
 ex_clr_buf:
     la t0, term_len; sw zero, 0(t0)
     la t3, term_buf; sb zero, 0(t3)
@@ -1772,6 +2131,14 @@ app_files:
     addi a0, s10, 40; addi a1, s11, 250; la a2, s_sb_loc; li a3, 0xFF94A3B8; li a4, 1; call fb_puts_aa
     addi a0, s10, 44; addi a1, s11, 276; li a2, 3; li a3, 0xFF22C55E; call fb_circle_aa
     addi a0, s10, 52; addi a1, s11, 272; la a2, s_sb_disk; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+    /* Live Trash (N) from pure-Dit os_vfs_finder.dt (dit_f149) */
+    addi a0, s10, 44; addi a1, s11, 298; li a2, 3; li a3, 0xFFF87171; call fb_circle_aa
+    addi a0, s10, 52; addi a1, s11, 294; la a2, s_sb_trash; li a3, 0xFFFCA5A5; li a4, 1; call fb_puts_aa
+    li a0, 0; li a1, 0; li a2, 0; li a3, 0
+    call dit_f149
+    la a1, num_buf; call fmt_u32
+    addi a0, s10, 96; addi a1, s11, 294; la a2, num_buf; li a3, 0xFFFFFFFF; li a4, 1; call fb_puts_aa
+    addi a0, s10, 108; addi a1, s11, 294; la a2, s_rparen; li a3, 0xFFFCA5A5; li a4, 1; call fb_puts_aa
 
     /* --- Right Finder List Header --- */
     addi a0, s10, 152; addi a1, s11, 93;  la a2, s_fh_n; li a3, 0xFF94A3B8; li a4, 1; call fb_puts_aa
@@ -1919,6 +2286,10 @@ app_monitor:
 
 app_notes:
     addi a0, s10, 44; addi a1, s11, 96;  la a2, s_nt_hdr; li a3, 0xFFFDE68A; li a4, 1; call fb_puts_aa
+    /* Sleek "Save" pill button (inner coords x: 334..396, y: 92..114) */
+    addi a0, s10, 334; addi a1, s11, 92; li a2, 62; li a3, 22; li a4, 8; li a5, 0xFF0284C7; li a6, 200; li a7, 0xFFBAE6FD
+    call fb_glass_rect
+    addi a0, s10, 349; addi a1, s11, 98; la a2, s_nt_save; li a3, 0xFFFFFFFF; li a4, 1; call fb_puts_aa
     addi a0, s10, 44; addi a1, s11, 118; la a2, s_nt_sub; li a3, 0xFF94A3B8; li a4, 1; call fb_puts_aa
     /* Live frosted-glass multi-line text editor buffer card */
     addi a0, s10, 42; addi a1, s11, 138; li a2, 356; li a3, 146; li a4, 12; li a5, 0xFF1E293B; li a6, 185; li a7, 0xFFFFFFFF
@@ -1965,7 +2336,16 @@ nm_done:
     addi sp, sp, 20
 
     addi a0, s10, 44; addi a1, s11, 302; la a2, s_nt_6;   li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
-    addi a0, s10, 44; addi a1, s11, 336; la a2, s_nt_ft;  li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+    la t0, note_save_state; lw t1, 0(t0)
+    li t2, 1; beq t1, t2, nt_sv_disk
+    li t2, 2; beq t1, t2, nt_sv_ram
+    la a2, s_nt_ft;  li a3, 0xFFCBD5E1; j nt_sv_draw
+nt_sv_disk:
+    la a2, s_nt_sv1; li a3, 0xFF4ADE80; j nt_sv_draw
+nt_sv_ram:
+    la a2, s_nt_sv2; li a3, 0xFFFDE68A
+nt_sv_draw:
+    addi a0, s10, 44; addi a1, s11, 336; li a4, 1; call fb_puts_aa
     j dyn_done
 
 app_settings:
@@ -2111,10 +2491,13 @@ uart_puts:
 2:  lw s0, 0(sp); lw ra, 4(sp); addi sp, sp, 8; ret
 
 .section .rodata
-msg_boot:     .asciz "DitOS GFX v0.7.0: drag windows + Spotlight + Control Center + multi-line Notes\r\n"
-msg_inp_ok:   .asciz "[ok] virtio-input device attached\r\n"
-msg_ok:       .asciz "GPU_READY 640x480 B8G8R8A8 (6-app GUI desktop live)\r\n"
-msg_nogpu:    .asciz "ERR: virtio-gpu-device not found\r\n"
+msg_boot:      .asciz "DitOS GFX v0.8.0: virtio-blk persistence + pure-Dit WMv2/VFS Trash\r\n"
+msg_inp_ok:    .asciz "[ok] virtio-input device attached\r\n"
+msg_blk_rest:  .asciz "[ok] virtio-blk state restored\r\n"
+msg_blk_fresh: .asciz "[ok] virtio-blk attached (fresh disk)\r\n"
+msg_blk_saved: .asciz "[ok] state saved to virtio-blk\r\n"
+msg_ok:        .asciz "GPU_READY 640x480 B8G8R8A8 (6-app GUI desktop live)\r\n"
+msg_nogpu:     .asciz "ERR: virtio-gpu-device not found\r\n"
 
 /* Linux evdev scancodes 0..51 -> lowercase ASCII */
 keymap_tbl:
@@ -2123,7 +2506,7 @@ keymap_tbl:
     .byte 'd','f','g','h','j','k','l',';', 39, 96, 0, 92, 'z','x','c','v'
     .byte 'b','n','m',','
 
-s_menu_l:      .asciz "DitOS v0.7.0   Files   Shell   Agent   Settings   Find"
+s_menu_l:      .asciz "DitOS v0.8.0   Files   Shell   Agent   Settings   Find"
 s_menu_r:      .asciz "RV32  640x480  up "
 s_sec_u:       .asciz "s"
 s_dm_0:        .asciz "New File (+VFS)"
@@ -2167,6 +2550,8 @@ s_sb_3:        .asciz "Config"
 s_sb_4:        .asciz "Devices"
 s_sb_loc:      .asciz "Locations"
 s_sb_disk:     .asciz "DitOS VFS"
+s_sb_trash:    .asciz "Trash ("
+s_rparen:      .asciz ")"
 s_fh_n:        .asciz "Name"
 s_fh_m:        .asciz "Mode"
 s_fh_s:        .asciz "Size"
@@ -2221,14 +2606,17 @@ s_mn_clk:      .asciz "Mouse clicks live: "
 s_mn_3:        .asciz "Zero Linux | Zero libc | RV32IM"
 
 s_nt_hdr:      .asciz "DitOS Notes - Multi-Line Editor"
-s_nt_sub:      .asciz "Enter=Newline | Shift=UPPER | Esc=Shell"
+s_nt_save:     .asciz "Save"
+s_nt_sub:      .asciz "Ctrl+S=Save | Enter=NL | Esc=Shell"
 s_nt_6:        .asciz "Shortcuts: p=Search | u=CtrlCtr | v=Move"
-s_nt_ft:       .asciz "Live 160-byte RAM buffer (Esc returns to Shell)"
+s_nt_ft:       .asciz "160B persistent buffer (Ctrl+S or Save)"
+s_nt_sv1:      .asciz "Saved to virtio-blk!"
+s_nt_sv2:      .asciz "Saved in RAM (no disk)"
 
 s_st_hdr:      .asciz "System & Display Settings"
 s_st_1:        .asciz "Display : 640x480 B8G8R8A8_UNORM"
 s_st_2:        .asciz "Input   : VirtIO-Input KB+Tablet"
-s_st_3:        .asciz "Kernel  : DitOS v0.7.0 RV32IM"
+s_st_3:        .asciz "Kernel  : DitOS v0.8.0 RV32IM"
 s_st_th:       .asciz "Theme   : "
 s_th_0:        .asciz "Sunset (Pure-Dit f2)"
 s_th_1:        .asciz "Ocean  (Pure-Dit f3)"
@@ -2321,6 +2709,11 @@ spot_row_type: .word 0, 0, 0, 0
 spot_row_id:   .word 0, 0, 0, 0
 cc_open:       .word 0
 note_len:      .word 0
+note_save_state: .word 0
+wm2_handle:    .word 0
+blk_mmio:      .word 0
+vfs_next_hash: .word 0
+vfs_node_ids:  .word 0, 0, 0, 0
 theme_id:      .word 0
 click_count:   .word 0
 term_len:      .word 0

@@ -18,8 +18,13 @@ KERNEL_OBJ="$BUILD/ditos_gfx_kernel.o"
 START_OBJ="$BUILD/gpu_start.o"
 ELF="$BUILD/ditos-gfx-rv32.elf"
 
-grep -vE '^\s*(#|$)' "$ROOT/kernel/ditos_gfx.dt" | "$DITC" > "$RAW_LL"
-sed -e "s/4096/128/g" "$DIT_DIR/compiler/dit_nostd.ll" > "$NOSTD_LL"
+cat "$ROOT/kernel/ditos_gfx.dt" \
+    "$ROOT/src/ui/os_wm_v2.dt" \
+    "$ROOT/src/ui/os_clipboard.dt" \
+    "$ROOT/src/ui/os_spotlight.dt" \
+    "$ROOT/src/fs/os_vfs_finder.dt" \
+  | grep -vE '^\s*(#|$)' | "$DITC" > "$RAW_LL"
+sed -e "s/4096/65536/g" "$DIT_DIR/compiler/dit_nostd.ll" > "$NOSTD_LL"
 awk '
   /^define i32 @dit_f[0-9]+/ { keep=1 }
   keep { gsub(/, !tbaa ![0-9]+/, ""); print }
