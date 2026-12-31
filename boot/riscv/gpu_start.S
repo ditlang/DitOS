@@ -846,7 +846,7 @@ on_click:
 
     /* Handle Spotlight modal clicks (x: 140..500, y: 120..276) */
     la t0, spot_open; lw t4, 0(t0)
-    beqz t4, chk_cc_open
+    beqz t4, chk_calc_open
     li t3, 140; blt t1, t3, spot_dismiss
     li t3, 500; bgt t1, t3, spot_dismiss
     li t3, 120; blt t2, t3, spot_dismiss
@@ -863,6 +863,34 @@ on_click:
     j he_done
 spot_dismiss:
     la t0, spot_open; sw zero, 0(t0)
+    la t0, dirty_flag; li t4, 1; sw t4, 0(t0)
+    j he_done
+
+chk_calc_open:
+    /* Handle floating Calculator window clicks (x: 412..608, y: 68..316) */
+    la t0, calc_open; lw t4, 0(t0)
+    beqz t4, chk_cc_open
+    li t3, 412; blt t1, t3, chk_cc_open
+    li t3, 608; bgt t1, t3, chk_cc_open
+    li t3, 68;  blt t2, t3, chk_cc_open
+    li t3, 316; bgt t2, t3, chk_cc_open
+    /* Red close dot (418..438, 72..92) */
+    li t3, 438; bgt t1, t3, 1f
+    li t3, 92;  bgt t2, t3, 1f
+    sw zero, 0(t0)
+    la t0, dirty_flag; li t4, 1; sw t4, 0(t0)
+    j he_done
+1:  /* 4x4 keypad (x: 424..596, y: 146..302, col step 44, row step 40) */
+    li t3, 424; blt t1, t3, he_done
+    li t3, 596; bgt t1, t3, he_done
+    li t3, 146; blt t2, t3, he_done
+    li t3, 302; bgt t2, t3, he_done
+    addi t4, t1, -424; li t3, 44; divu t4, t4, t3   /* col 0..3 */
+    li t3, 3; bgt t4, t3, he_done
+    addi t5, t2, -146; li t3, 40; divu t5, t5, t3   /* row 0..3 */
+    li t3, 3; bgt t5, t3, he_done
+    slli t5, t5, 2; add a0, t5, t4                  /* idx 0..15 */
+    call calc_press
     la t0, dirty_flag; li t4, 1; sw t4, 0(t0)
     j he_done
 
@@ -946,6 +974,7 @@ chk_menubar:
     li t3, 194; blt t1, t3, set_app_agent
     li t3, 245; blt t1, t3, set_app_settings
     li t3, 286; blt t1, t3, mb_open_spot
+    li t3, 330; blt t1, t3, mb_tog_calc
     li t3, 460; blt t1, t3, he_done
     /* Top-right status clock area (460..638, 0..28) toggles Control Center */
     la t0, cc_open; lw t4, 0(t0); xori t4, t4, 1; sw t4, 0(t0)
@@ -956,6 +985,10 @@ chk_menubar:
     j he_done
 mb_open_spot:
     call open_spotlight
+    j he_done
+mb_tog_calc:
+    la t0, calc_open; lw t4, 0(t0); xori t4, t4, 1; sw t4, 0(t0)
+    la t0, dirty_flag; li t4, 1; sw t4, 0(t0)
     j he_done
 
 chk_traffic:
@@ -1409,8 +1442,18 @@ tp_exec:
     li t5, 'p'; beq t4, t5, ex_spot_tog
     li t5, 'u'; beq t4, t5, ex_cc_tog
     li t5, 'v'; beq t4, t5, ex_win_move
+    li t5, 'q'; beq t4, t5, ex_calc_tog
+    li t5, 'l'; beq t4, t5, ex_grid_tog
     la t0, active_app; sw zero, 0(t0)
     la t0, cmd_status; li t5, 1; sw t5, 0(t0); j ex_clr_buf
+ex_calc_tog:
+    la t0, calc_open; lw t5, 0(t0); xori t5, t5, 1; sw t5, 0(t0)
+    j ex_clr_buf
+ex_grid_tog:
+    la t0, finder_view; lw t5, 0(t0); xori t5, t5, 1; sw t5, 0(t0)
+    la t0, active_app; li t5, 1; sw t5, 0(t0)
+    la t0, finder_cat; sw zero, 0(t0)
+    j ex_clr_buf
 ex_health:    la t0, active_app; sw zero, 0(t0); la t0, cmd_status; li t5, 1; sw t5, 0(t0); j ex_clr_buf
 ex_test:      la t0, active_app; sw zero, 0(t0); la t0, cmd_status; li t5, 4; sw t5, 0(t0); j ex_clr_buf
 ex_blk_save:
@@ -2159,6 +2202,10 @@ wp_blit_cache:
     la t0, cc_open; lw t1, 0(t0); beqz t1, 63f
     call fb_draw_cc
 63:
+    /* 10b. Floating Overlapping Calculator Window (calc_open == 1) */
+    la t0, calc_open; lw t1, 0(t0); beqz t1, 631f
+    call fb_draw_calc
+631:
     /* 11. Floating Spotlight Search Overlay (spot_open == 1) */
     la t0, spot_open; lw t1, 0(t0); beqz t1, 64f
     call fb_draw_spotlight
@@ -2284,6 +2331,7 @@ app_files:
     li t2, 5; beq t1, t2, fc_trash
 
 fc_all:
+    la t0, finder_view; lw t1, 0(t0); bnez t1, fc_all_grid
     /* Selected row highlight (0..6 max visible in All Files) */
     la t0, file_sel; lw t1, 0(t0)
     li t2, 6; ble t1, t2, 50f; li t1, 6
@@ -2376,6 +2424,42 @@ fc_trash:
     call fb_glass_rect
     addi a0, s10, 264; addi a1, s11, 192; la a2, s_tr_emp; li a3, 0xFFFFFFFF; li a4, 1; call fb_puts_aa
     addi a0, s10, 152; addi a1, s11, 224; la a2, s_tr_hint; li a3, 0xFF94A3B8; li a4, 1; call fb_puts_aa
+    j fc_preview
+
+fc_all_grid:
+    /* macOS 3x2 Icon Grid View (x: 152, 238, 324; y: 120, 188) */
+    addi sp, sp, -20; sw ra, 16(sp); sw s0, 12(sp); sw s1, 8(sp); sw s2, 4(sp); sw s3, 0(sp)
+    li s0, 0                        /* item idx 0..5 */
+    la s1, grid_colors
+    la s2, grid_labels
+    la t0, file_sel; lw s3, 0(t0)
+fg_loop:
+    li t0, 6; bge s0, t0, fg_done
+    /* col = s0 % 3, row = s0 / 3 */
+    li t0, 3; remu t1, s0, t0; divu t2, s0, t0
+    li t3, 86; mul t1, t1, t3; addi t1, t1, 152; add t1, t1, s10  /* tx */
+    li t3, 68; mul t2, t2, t3; addi t2, t2, 120; add t2, t2, s11  /* ty */
+    /* Selection glow card behind selected tile */
+    bne s0, s3, 1f
+    addi a0, t1, -4; addi a1, t2, -4; li a2, 74; li a3, 60; li a4, 10
+    li a5, 0xFF0284C7; li a6, 130; li a7, 0xFF7DD3FC
+    addi sp, sp, -8; sw t1, 4(sp); sw t2, 0(sp)
+    call fb_glass_rect
+    lw t2, 0(sp); lw t1, 4(sp); addi sp, sp, 8
+1:  /* Colored rounded squircle icon tile */
+    slli t4, s0, 2; add t4, s1, t4; lw a5, 0(t4)
+    addi a0, t1, 12; mv a1, t2; li a2, 42; li a3, 34; li a4, 9; li a6, 235; li a7, 0xFFFFFFFF
+    addi sp, sp, -8; sw t1, 4(sp); sw t2, 0(sp)
+    call fb_glass_rect
+    lw t2, 0(sp); lw t1, 4(sp); addi sp, sp, 8
+    /* Short label under icon */
+    slli t4, s0, 2; add t4, s2, t4; lw a2, 0(t4)
+    addi a0, t1, 4; addi a1, t2, 39; li a3, 0xFFF8FAFC; li a4, 1
+    call fb_puts_aa
+    addi s0, s0, 1
+    j fg_loop
+fg_done:
+    lw s3, 0(sp); lw s2, 4(sp); lw s1, 8(sp); lw s0, 12(sp); lw ra, 16(sp); addi sp, sp, 20
     j fc_preview
 
 fc_preview:
@@ -2566,6 +2650,137 @@ fb_draw_cc:
     lw ra, 4(sp); addi sp, sp, 8
     ret
 
+/* --- Floating Overlapping Calculator Window (x=412, y=68, w=196, h=248) --- */
+fb_draw_calc:
+    addi sp, sp, -24
+    sw ra, 20(sp); sw s0, 16(sp); sw s1, 12(sp); sw s2, 8(sp); sw s3, 4(sp)
+    /* Drop shadow + dark frosted glass chassis */
+    li a0, 417; li a1, 74; li a2, 196; li a3, 248; li a4, 16; li a5, 84; call fb_shadow_rect
+    li a0, 412; li a1, 68; li a2, 196; li a3, 248; li a4, 16; li a5, 0xFF0F172A; li a6, 238; li a7, 0xFFFFFFFF
+    call fb_glass_rect
+    /* Red close dot + title */
+    li a0, 428; li a1, 82; li a2, 5; li a3, 0xFFFF5F57; call fb_circle_aa
+    li a0, 444; li a1, 76; la a2, s_calc_hdr; li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
+    /* Display panel (x=424, y=98, w=172, h=38) */
+    li a0, 424; li a1, 98; li a2, 172; li a3, 38; li a4, 10; li a5, 0xFF1E293B; li a6, 220; li a7, 0xFF475569
+    call fb_glass_rect
+    la t0, calc_val; lw a0, 0(t0)
+    bgez a0, 1f
+    neg a0, a0
+    addi sp, sp, -4; sw a0, 0(sp)
+    li a0, 434; li a1, 111; la a2, s_calc_neg; li a3, 0xFFFFFFFF; li a4, 1; call fb_puts_aa
+    lw a0, 0(sp); addi sp, sp, 4
+1:  la a1, num_buf; call fmt_u32
+    li a0, 448; li a1, 111; la a2, num_buf; li a3, 0xFFFFFFFF; li a4, 1; call fb_puts_aa
+
+    /* 4x4 frosted keypad grid (col step 44, row step 40) */
+    li s0, 0                        /* idx 0..15 */
+    la s1, calc_btn_tbl
+fc_kloop:
+    li t0, 16; bge s0, t0, fc_kdone
+    andi t1, s0, 3                  /* col 0..3 */
+    srli t2, s0, 2                  /* row 0..3 */
+    li t3, 44; mul s2, t1, t3; addi s2, s2, 424  /* bx */
+    li t3, 40; mul s3, t2, t3; addi s3, s3, 146  /* by */
+    /* Operator column (col==3) or '=' (idx==14) -> amber accent */
+    li t0, 3; beq t1, t0, fc_op_col
+    li t0, 14; beq s0, t0, fc_op_col
+    li t0, 12; beq s0, t0, fc_clr_col
+    li a5, 0xFF334155; li a7, 0xFF94A3B8; j fc_kdraw
+fc_op_col:
+    li a5, 0xFFD97706; li a7, 0xFFFDE68A; j fc_kdraw
+fc_clr_col:
+    li a5, 0xFFBE123C; li a7, 0xFFFECDD3
+fc_kdraw:
+    mv a0, s2; mv a1, s3; li a2, 40; li a3, 32; li a4, 8; li a6, 225
+    call fb_glass_rect
+    slli t4, s0, 2; add t4, s1, t4; lw a2, 0(t4)
+    addi a0, s2, 16; addi a1, s3, 10; li a3, 0xFFFFFFFF; li a4, 1
+    call fb_puts_aa
+    addi s0, s0, 1
+    j fc_kloop
+fc_kdone:
+    lw s3, 4(sp); lw s2, 8(sp); lw s1, 12(sp); lw s0, 16(sp); lw ra, 20(sp)
+    addi sp, sp, 24
+    ret
+
+/* a0 = button index 0..15: [7,8,9,/, 4,5,6,*, 1,2,3,-, C,0,=,+] */
+calc_press:
+    li t0, 0;  beq a0, t0, cp_d7
+    li t0, 1;  beq a0, t0, cp_d8
+    li t0, 2;  beq a0, t0, cp_d9
+    li t0, 3;  beq a0, t0, cp_odiv
+    li t0, 4;  beq a0, t0, cp_d4
+    li t0, 5;  beq a0, t0, cp_d5
+    li t0, 6;  beq a0, t0, cp_d6
+    li t0, 7;  beq a0, t0, cp_omul
+    li t0, 8;  beq a0, t0, cp_d1
+    li t0, 9;  beq a0, t0, cp_d2
+    li t0, 10; beq a0, t0, cp_d3
+    li t0, 11; beq a0, t0, cp_osub
+    li t0, 12; beq a0, t0, cp_clr
+    li t0, 13; beq a0, t0, cp_d0
+    li t0, 14; beq a0, t0, cp_eq
+    li t0, 15; beq a0, t0, cp_oadd
+    ret
+cp_d0: li a0, 0; j cp_digit
+cp_d1: li a0, 1; j cp_digit
+cp_d2: li a0, 2; j cp_digit
+cp_d3: li a0, 3; j cp_digit
+cp_d4: li a0, 4; j cp_digit
+cp_d5: li a0, 5; j cp_digit
+cp_d6: li a0, 6; j cp_digit
+cp_d7: li a0, 7; j cp_digit
+cp_d8: li a0, 8; j cp_digit
+cp_d9: li a0, 9
+cp_digit:
+    la t0, calc_new; lw t1, 0(t0)
+    la t2, calc_val; lw t3, 0(t2)
+    beqz t1, 1f
+    li t3, 0; sw zero, 0(t0)
+1:  li t4, 9999999; bge t3, t4, 2f
+    li t4, 10; mul t3, t3, t4; add t3, t3, a0; sw t3, 0(t2)
+2:  ret
+cp_oadd: li a0, 1; j cp_op
+cp_osub: li a0, 2; j cp_op
+cp_omul: li a0, 3; j cp_op
+cp_odiv: li a0, 4
+cp_op:
+    addi sp, sp, -8; sw ra, 4(sp); sw a0, 0(sp)
+    call calc_eval
+    lw a0, 0(sp); lw ra, 4(sp); addi sp, sp, 8
+    la t0, calc_val; lw t1, 0(t0)
+    la t2, calc_acc; sw t1, 0(t2)
+    la t2, calc_op;  sw a0, 0(t2)
+    la t2, calc_new; li t3, 1; sw t3, 0(t2)
+    ret
+cp_eq:
+    addi sp, sp, -4; sw ra, 0(sp)
+    call calc_eval
+    lw ra, 0(sp); addi sp, sp, 4
+    la t0, calc_op; sw zero, 0(t0)
+    la t0, calc_new; li t1, 1; sw t1, 0(t0)
+    ret
+cp_clr:
+    la t0, calc_val; sw zero, 0(t0)
+    la t0, calc_acc; sw zero, 0(t0)
+    la t0, calc_op;  sw zero, 0(t0)
+    la t0, calc_new; li t1, 1; sw t1, 0(t0)
+    ret
+calc_eval:
+    la t0, calc_op; lw t1, 0(t0)
+    beqz t1, 9f
+    la t2, calc_acc; lw t3, 0(t2)
+    la t4, calc_val; lw t5, 0(t4)
+    li t6, 1; bne t1, t6, 1f; add t3, t3, t5; j 8f
+1:  li t6, 2; bne t1, t6, 2f; sub t3, t3, t5; j 8f
+2:  li t6, 3; bne t1, t6, 3f; mul t3, t3, t5; j 8f
+3:  li t6, 4; bne t1, t6, 9f
+    beqz t5, 4f; div t3, t3, t5; j 8f
+4:  li t3, 0
+8:  sw t3, 0(t4)
+9:  ret
+
 /* --- Floating Spotlight Search Overlay (x=140, y=120, w=360, h=156) --- */
 fb_draw_spotlight:
     addi sp, sp, -28
@@ -2655,7 +2870,7 @@ uart_puts:
 2:  lw s0, 0(sp); lw ra, 4(sp); addi sp, sp, 8; ret
 
 .section .rodata
-msg_boot:      .asciz "DitOS GFX v1.0.0: Finder Trash + Clickable Copy/Paste + Wallpaper Cache + VirtIO-Blk\r\n"
+msg_boot:      .asciz "DitOS GFX v1.1.0: Floating Calculator + Finder Grid View + Trash + VirtIO-Blk\r\n"
 msg_inp_ok:    .asciz "[ok] virtio-input device attached\r\n"
 msg_blk_rest:  .asciz "[ok] virtio-blk state restored\r\n"
 msg_blk_fresh: .asciz "[ok] virtio-blk attached (fresh disk)\r\n"
@@ -2670,7 +2885,7 @@ keymap_tbl:
     .byte 'd','f','g','h','j','k','l',';', 39, 96, 0, 92, 'z','x','c','v'
     .byte 'b','n','m',','
 
-s_menu_l:      .asciz "DitOS v1.0.0   Files   Shell   Agent   Settings   Find"
+s_menu_l:      .asciz "DitOS v1.1.0   Files   Shell   Agent   Settings   Find   Calc"
 s_menu_r:      .asciz "RV32  640x480  up "
 s_sec_u:       .asciz "s"
 s_dm_0:        .asciz "New File (+VFS)"
@@ -2789,7 +3004,42 @@ s_tr_cnt:      .asciz "Items in Trash:"
 s_tr_res:      .asciz "Restore"
 s_tr_emp:      .asciz "Empty"
 s_tr_hint:     .asciz "Shortcuts: 6=Trash | r=Restore | e=Empty"
-s_st_3:        .asciz "Kernel  : DitOS v1.0.0 RV32IM"
+s_calc_hdr:    .asciz "Calculator"
+s_calc_neg:    .asciz "-"
+s_cb_0: .asciz "7"
+s_cb_1: .asciz "8"
+s_cb_2: .asciz "9"
+s_cb_3: .asciz "/"
+s_cb_4: .asciz "4"
+s_cb_5: .asciz "5"
+s_cb_6: .asciz "6"
+s_cb_7: .asciz "*"
+s_cb_8: .asciz "1"
+s_cb_9: .asciz "2"
+s_cb_a: .asciz "3"
+s_cb_b: .asciz "-"
+s_cb_c: .asciz "C"
+s_cb_d: .asciz "0"
+s_cb_e: .asciz "="
+s_cb_f: .asciz "+"
+.align 2
+calc_btn_tbl:
+    .word s_cb_0, s_cb_1, s_cb_2, s_cb_3
+    .word s_cb_4, s_cb_5, s_cb_6, s_cb_7
+    .word s_cb_8, s_cb_9, s_cb_a, s_cb_b
+    .word s_cb_c, s_cb_d, s_cb_e, s_cb_f
+s_gl_0: .asciz "kernel.elf"
+s_gl_1: .asciz "shell.dit"
+s_gl_2: .asciz "config.dt"
+s_gl_3: .asciz "apps.idx"
+s_gl_4: .asciz "gpu.dev"
+s_gl_5: .asciz "blk.dev"
+.align 2
+grid_colors:
+    .word 0xFF16A34A, 0xFF9333EA, 0xFF475569, 0xFFD97706, 0xFF0284C7, 0xFF2563EB
+grid_labels:
+    .word s_gl_0, s_gl_1, s_gl_2, s_gl_3, s_gl_4, s_gl_5
+s_st_3:        .asciz "Kernel  : DitOS v1.1.0 RV32IM"
 s_st_th:       .asciz "Theme   : "
 s_th_0:        .asciz "Sunset (Pure-Dit f2)"
 s_th_1:        .asciz "Ocean  (Pure-Dit f3)"
@@ -2899,3 +3149,9 @@ clip_len:      .word 0
 spot_ring:     .word 0
 cached_theme:  .word 0
 trash_last_id: .word 0
+calc_open:     .word 0
+calc_val:      .word 0
+calc_acc:      .word 0
+calc_op:       .word 0
+calc_new:      .word 0
+finder_view:   .word 0
