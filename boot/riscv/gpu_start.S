@@ -552,7 +552,7 @@ chk_safe:
 
 chk_theme_btn:
     /* 5. Theme cycle button inside Settings app (44..220, 290..324) */
-    la t0, active_app; lw t4, 0(t0); li t3, 5; bne t4, t3, he_done
+    la t0, active_app; lw t4, 0(t0); li t3, 5; bne t4, t3, chk_file_row
     li t3, 44;  blt t1, t3, he_done
     li t3, 220; bgt t1, t3, he_done
     li t3, 290; blt t2, t3, he_done
@@ -560,6 +560,20 @@ chk_theme_btn:
     la t0, theme_id; lw t4, 0(t0); addi t4, t4, 1
     li t3, 3; blt t4, t3, 1f; li t4, 0
 1:  sw t4, 0(t0)
+    la t0, dirty_flag; li t4, 1; sw t4, 0(t0)
+    j he_done
+
+chk_file_row:
+    /* 6. Interactive File Explorer row click (active_app==1, x: 40..396, y: 114..245) */
+    la t0, active_app; lw t4, 0(t0); li t3, 1; bne t4, t3, he_done
+    li t3, 40;  blt t1, t3, he_done
+    li t3, 396; bgt t1, t3, he_done
+    li t3, 114; blt t2, t3, he_done
+    li t3, 246; bge t2, t3, he_done
+    addi t4, t2, -114
+    li t3, 22; divu t4, t4, t3      /* row index 0..5 */
+    li t3, 5; ble t4, t3, 2f; li t4, 5
+2:  la t0, file_sel; sw t4, 0(t0)
     la t0, dirty_flag; li t4, 1; sw t4, 0(t0)
 he_done:
     lw ra, 4(sp); addi sp, sp, 8
@@ -627,7 +641,7 @@ tp_bs:
     la t0, dirty_flag; li t1, 1; sw t1, 0(t0)
     j tp_done
 tp_exec:
-    /* Command match on first char: h/t/a/c + app switchers f/m/n/s + g=theme cycle */
+    /* Command match on first char: h/t/a/c + app switchers f/m/n/s + g=theme + j/k=file nav */
     la t3, term_buf
     lbu t4, 0(t3)
     li t5, 'h'; beq t4, t5, ex_health
@@ -639,6 +653,8 @@ tp_exec:
     li t5, 'n'; beq t4, t5, ex_app_notes
     li t5, 's'; beq t4, t5, ex_app_set
     li t5, 'g'; beq t4, t5, ex_theme
+    li t5, 'j'; beq t4, t5, ex_file_next
+    li t5, 'k'; beq t4, t5, ex_file_prev
     la t0, active_app; sw zero, 0(t0)
     la t0, cmd_status; li t5, 1; sw t5, 0(t0); j ex_clr_buf
 ex_health:    la t0, active_app; sw zero, 0(t0); la t0, cmd_status; li t5, 1; sw t5, 0(t0); j ex_clr_buf
@@ -659,6 +675,18 @@ ex_theme:
     li t6, 3; blt t5, t6, 1f; li t5, 0
 1:  sw t5, 0(t0)
     la t0, active_app; li t5, 5; sw t5, 0(t0)
+    j ex_clr_buf
+ex_file_next:
+    la t0, active_app; li t5, 1; sw t5, 0(t0)
+    la t0, file_sel; lw t5, 0(t0); addi t5, t5, 1
+    li t6, 6; blt t5, t6, 1f; li t5, 0
+1:  sw t5, 0(t0)
+    j ex_clr_buf
+ex_file_prev:
+    la t0, active_app; li t5, 1; sw t5, 0(t0)
+    la t0, file_sel; lw t5, 0(t0); addi t5, t5, -1
+    bgez t5, 1f; li t5, 5
+1:  sw t5, 0(t0)
 ex_clr_buf:
     la t0, term_len; sw zero, 0(t0)
     la t3, term_buf; sb zero, 0(t3)
@@ -1210,15 +1238,62 @@ app_shell:
     j dyn_done
 
 app_files:
-    li a0, 44; li a1, 96;  la a2, s_fl_hdr; li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
-    li a0, 44; li a1, 118; la a2, s_fl_1;   li a3, 0xFF4ADE80; li a4, 1; call fb_puts_aa
-    li a0, 44; li a1, 140; la a2, s_fl_2;   li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
-    li a0, 44; li a1, 162; la a2, s_fl_3;   li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
-    li a0, 44; li a1, 184; la a2, s_fl_4;   li a3, 0xFFFDE68A; li a4, 1; call fb_puts_aa
-    li a0, 44; li a1, 206; la a2, s_fl_5;   li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
-    li a0, 44; li a1, 228; la a2, s_fl_6;   li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
-    li a0, 44; li a1, 286; la a2, s_fl_ft;  li a3, 0xFF94A3B8; li a4, 1; call fb_puts_aa
-    li a0, 44; li a1, 336; la a2, s_hint_d; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+    /* Column headers + subtle divider */
+    li a0, 50;  li a1, 94; la a2, s_fh_n; li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
+    li a0, 224; li a1, 94; la a2, s_fh_m; li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
+    li a0, 304; li a1, 94; la a2, s_fh_s; li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
+    li a0, 44;  li a1, 108; li a2, 352; li a3, 1; li a4, 0xFF334155; call fb_rect_fill
+
+    /* Rounded frosted-blue highlight pill behind selected row (file_sel: 0..5) */
+    la t0, file_sel; lw t1, 0(t0)
+    li t2, 22; mul t1, t1, t2; addi a1, t1, 113
+    li a0, 42; li a2, 356; li a3, 21; li a4, 8; li a5, 0xFF0284C7; li a6, 120; li a7, 0xFF7DD3FC
+    call fb_glass_rect
+
+    /* Row 0: /boot/ditos-gfx.elf */
+    li a0, 50;  li a1, 119; la a2, s_fn_0; li a3, 0xFF4ADE80; li a4, 1; call fb_puts_aa
+    li a0, 224; li a1, 119; la a2, s_fm_0; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+    li a0, 304; li a1, 119; la a2, s_fs_0; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
+    /* Row 1: /etc/policy.json */
+    li a0, 50;  li a1, 141; la a2, s_fn_1; li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
+    li a0, 224; li a1, 141; la a2, s_fm_1; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+    li a0, 304; li a1, 141; la a2, s_fs_1; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
+    /* Row 2: /var/log/agent.log */
+    li a0, 50;  li a1, 163; la a2, s_fn_2; li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
+    li a0, 224; li a1, 163; la a2, s_fm_2; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+    li a0, 304; li a1, 163; la a2, s_fs_2; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
+    /* Row 3: /apps/hello.ditp */
+    li a0, 50;  li a1, 185; la a2, s_fn_3; li a3, 0xFFFDE68A; li a4, 1; call fb_puts_aa
+    li a0, 224; li a1, 185; la a2, s_fm_3; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+    li a0, 304; li a1, 185; la a2, s_fs_3; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
+    /* Row 4: /dev/virtio-gpu */
+    li a0, 50;  li a1, 207; la a2, s_fn_4; li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
+    li a0, 224; li a1, 207; la a2, s_fm_4; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+    li a0, 304; li a1, 207; la a2, s_fs_4; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
+    /* Row 5: /dev/virtio-input */
+    li a0, 50;  li a1, 229; la a2, s_fn_5; li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
+    li a0, 224; li a1, 229; la a2, s_fm_5; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+    li a0, 304; li a1, 229; la a2, s_fs_5; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
+
+    /* Quick-Look Preview Card (bottom of Files window) */
+    li a0, 42; li a1, 258; li a2, 356; li a3, 66; li a4, 12; li a5, 0xFF1E293B; li a6, 175; li a7, 0xFFFFFFFF
+    call fb_glass_rect
+    li a0, 54; li a1, 268; la a2, s_fp_hdr; li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
+
+    la t0, file_sel; lw t1, 0(t0)
+    la a2, s_fp_0; la t3, s_fq_0
+    li t2, 1; bne t1, t2, 41f; la a2, s_fp_1; la t3, s_fq_1; j 46f
+41: li t2, 2; bne t1, t2, 42f; la a2, s_fp_2; la t3, s_fq_2; j 46f
+42: li t2, 3; bne t1, t2, 43f; la a2, s_fp_3; la t3, s_fq_3; j 46f
+43: li t2, 4; bne t1, t2, 44f; la a2, s_fp_4; la t3, s_fq_4; j 46f
+44: li t2, 5; bne t1, t2, 46f; la a2, s_fp_5; la t3, s_fq_5
+46:
+    addi sp, sp, -4; sw t3, 0(sp)
+    li a0, 54; li a1, 287; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
+    lw a2, 0(sp); addi sp, sp, 4
+    li a0, 54; li a1, 305; li a3, 0xFF94A3B8; li a4, 1; call fb_puts_aa
+
+    li a0, 44; li a1, 338; la a2, s_fl_ft; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
     j dyn_done
 
 app_agent:
@@ -1324,14 +1399,41 @@ s_r_read:      .asciz ">> [LIVE] AGENT ALLOW (READ -50)"
 s_r_safe:      .asciz ">> [LIVE] POLICY SAFE (ACTIVE)"
 s_r_test:      .asciz ">> [LIVE] 646/646 assertions PASS"
 
-s_fl_hdr:      .asciz "PATH                  MODE   SIZE"
-s_fl_1:        .asciz "/boot/ditos-gfx.elf   r-xr   24 KB"
-s_fl_2:        .asciz "/etc/policy.json      rw-r    1 KB"
-s_fl_3:        .asciz "/var/log/agent.log    rw-r    4 KB"
-s_fl_4:        .asciz "/apps/hello.ditp      r-xr    8 KB"
-s_fl_5:        .asciz "/dev/virtio-gpu       rw--   MMIO"
-s_fl_6:        .asciz "/dev/virtio-input     r---   MMIO"
-s_fl_ft:       .asciz "6 entries | VFS quota OK"
+s_fh_n:        .asciz "NAME"
+s_fh_m:        .asciz "MODE"
+s_fh_s:        .asciz "SIZE"
+s_fn_0:        .asciz "/boot/ditos-gfx.elf"
+s_fm_0:        .asciz "r-xr"
+s_fs_0:        .asciz "129 KB"
+s_fn_1:        .asciz "/etc/policy.json"
+s_fm_1:        .asciz "rw-r"
+s_fs_1:        .asciz "1 KB"
+s_fn_2:        .asciz "/var/log/agent.log"
+s_fm_2:        .asciz "rw-r"
+s_fs_2:        .asciz "4 KB"
+s_fn_3:        .asciz "/apps/hello.ditp"
+s_fm_3:        .asciz "r-xr"
+s_fs_3:        .asciz "8 KB"
+s_fn_4:        .asciz "/dev/virtio-gpu"
+s_fm_4:        .asciz "rw--"
+s_fs_4:        .asciz "MMIO"
+s_fn_5:        .asciz "/dev/virtio-input"
+s_fm_5:        .asciz "r---"
+s_fs_5:        .asciz "MMIO"
+s_fp_hdr:      .asciz "Quick Look Preview"
+s_fp_0:        .asciz "ELF32 RISC-V bare-metal GUI kernel (zero Linux)"
+s_fq_0:        .asciz "FreeSans AA font + 6x iOS vector Dock icons"
+s_fp_1:        .asciz "{\"mode\":\"assist\",\"budget\":1000,\"fail_open\":true}"
+s_fq_1:        .asciz "Kernel agent policy config (validated JSON)"
+s_fp_2:        .asciz "[ok] READ tier ALLOW (-50) | SYS tier DENY"
+s_fq_2:        .asciz "Append-only capability IPC audit log"
+s_fp_3:        .asciz "Magic: DITP v1 (0x44495450) | Effects: @i @n"
+s_fq_3:        .asciz "Proof-carrying pure-Dit app package"
+s_fp_4:        .asciz "VirtIO-GPU v2 | 640x480 B8G8R8A8_UNORM"
+s_fq_4:        .asciz "Active scanout framebuffer @ 0x80400000"
+s_fp_5:        .asciz "VirtIO-Input v2 | Keyboard + Absolute Tablet"
+s_fq_5:        .asciz "Event queue polling active (evdev keymap)"
+s_fl_ft:       .asciz "6 items  |  Click row or type j/k to browse"
 
 s_ag_hdr:      .asciz "DitAI Guarded Kernel Policy"
 s_ag_1:        .asciz "Tier: READONLY -> ALLOW (-50)"
@@ -1397,6 +1499,7 @@ cursor_y:      .word 0
 dirty_flag:    .word 0
 cmd_status:    .word 0
 active_app:    .word 0
+file_sel:      .word 0
 theme_id:      .word 0
 click_count:   .word 0
 term_len:      .word 0
