@@ -96,13 +96,13 @@ _start:
 
     /* Init default interactive state */
     la t0, agent_budget;    li t1, 850; sw t1, 0(t0)
-    la t0, cursor_x;        li t1, 476; sw t1, 0(t0)
-    la t0, cursor_y;        li t1, 182; sw t1, 0(t0)
+    la t0, cursor_x;        li t1, 574; sw t1, 0(t0)
+    la t0, cursor_y;        li t1, 300; sw t1, 0(t0)
     la t0, term_len;        sw zero, 0(t0)
     la t0, dirty_flag;      sw zero, 0(t0)
     la t0, cmd_status;      sw zero, 0(t0)
-    la t0, win_x;           li t1, 28; sw t1, 0(t0)
-    la t0, win_y;           li t1, 48; sw t1, 0(t0)
+    la t0, win_x;           li t1, 160; sw t1, 0(t0)
+    la t0, win_y;           li t1, 140; sw t1, 0(t0)
     la t0, win_dragging;    sw zero, 0(t0)
     la t0, spot_open;       sw zero, 0(t0)
     la t0, spot_len;        sw zero, 0(t0)
@@ -110,8 +110,8 @@ _start:
     la t0, blk_mmio;        sw zero, 0(t0)
     la t0, note_save_state; sw zero, 0(t0)
     la t0, vfs_next_hash;   li t1, 100; sw t1, 0(t0)
-    la t0, calc_x;          li t1, 412; sw t1, 0(t0)
-    la t0, calc_y;          li t1, 68;  sw t1, 0(t0)
+    la t0, calc_x;          li t1, 768; sw t1, 0(t0)
+    la t0, calc_y;          li t1, 180; sw t1, 0(t0)
     la t0, calc_dragging;   sw zero, 0(t0)
     la t0, preempt_ticks;   sw zero, 0(t0)
     la t0, fat_ready;       sw zero, 0(t0)
@@ -825,7 +825,7 @@ abs_x:
 1:  la t0, calc_dragging; lw t2, 0(t0); beqz t2, 2f
     la t0, calc_dx; lw t2, 0(t0); sub t3, t1, t2
     bgez t3, 3f; li t3, 0
-3:  li t4, 444; ble t3, t4, 4f; li t3, 444
+3:  li t4, 828; ble t3, t4, 4f; li t3, 828
 4:  la t0, calc_x; sw t3, 0(t0)
 2:  la t0, dirty_flag; li t1, 1; sw t1, 0(t0)
     j he_done
@@ -840,7 +840,7 @@ abs_y:
 1:  la t0, calc_dragging; lw t2, 0(t0); beqz t2, 2f
     la t0, calc_dy; lw t2, 0(t0); sub t3, t1, t2
     li t4, 28; bge t3, t4, 3f; li t3, 28
-3:  li t4, 232; ble t3, t4, 4f; li t3, 232
+3:  li t4, 520; ble t3, t4, 4f; li t3, 520
 4:  la t0, calc_y; sw t3, 0(t0)
 2:  la t0, dirty_flag; li t1, 1; sw t1, 0(t0)
     j he_done
@@ -1093,21 +1093,21 @@ tb_start_drag:
     j he_done
 
 chk_dock:
-    /* 2. Floating Dock icons (y: 400..450) */
-    li t3, 400; blt t2, t3, chk_read
-    li t3, 450; bgt t2, t3, chk_read
-    li t3, 164; blt t1, t3, he_done
-    li t3, 206; ble t1, t3, set_app_files
-    li t3, 218; blt t1, t3, he_done
-    li t3, 260; ble t1, t3, set_app_shell
-    li t3, 272; blt t1, t3, he_done
-    li t3, 314; ble t1, t3, set_app_agent
-    li t3, 326; blt t1, t3, he_done
-    li t3, 368; ble t1, t3, set_app_monitor
-    li t3, 380; blt t1, t3, he_done
-    li t3, 422; ble t1, t3, set_app_notes
-    li t3, 434; blt t1, t3, he_done
-    li t3, 476; ble t1, t3, set_app_settings
+    /* 2. Centered Floating Dock icons (x: 346..670, y: 668..738) */
+    li t3, 668; blt t2, t3, chk_read
+    li t3, 738; bgt t2, t3, chk_read
+    li t3, 346; blt t1, t3, he_done
+    li t3, 390; ble t1, t3, set_app_files
+    li t3, 402; blt t1, t3, he_done
+    li t3, 446; ble t1, t3, set_app_shell
+    li t3, 458; blt t1, t3, he_done
+    li t3, 502; ble t1, t3, set_app_agent
+    li t3, 514; blt t1, t3, he_done
+    li t3, 558; ble t1, t3, set_app_monitor
+    li t3, 570; blt t1, t3, he_done
+    li t3, 614; ble t1, t3, set_app_notes
+    li t3, 626; blt t1, t3, he_done
+    li t3, 670; ble t1, t3, set_app_settings
     j he_done
 
 set_app_shell:    la t0, active_app; li t4, 0; j set_app_done
@@ -1125,11 +1125,11 @@ set_app_done:
     j he_done
 
 chk_read:
-    /* 3. READ button (444..516, 168..196) */
-    li t3, 444; blt t1, t3, chk_safe
-    li t3, 516; bgt t1, t3, chk_safe
-    li t3, 168; blt t2, t3, chk_safe
-    li t3, 196; bgt t2, t3, chk_safe
+    /* 3. READ button (622..726, 260..288) */
+    li t3, 622; blt t1, t3, chk_safe
+    li t3, 726; bgt t1, t3, chk_safe
+    li t3, 260; blt t2, t3, chk_safe
+    li t3, 288; bgt t2, t3, chk_safe
     la t0, agent_budget; lw t4, 0(t0); addi t4, t4, -50
     bgez t4, 1f; li t4, 0
 1:  sw t4, 0(t0)
@@ -1138,11 +1138,11 @@ chk_read:
     j he_done
 
 chk_safe:
-    /* 4. SAFE button (524..596, 168..196) */
-    li t3, 524; blt t1, t3, chk_win_inner
-    li t3, 596; bgt t1, t3, chk_win_inner
-    li t3, 168; blt t2, t3, chk_win_inner
-    li t3, 196; bgt t2, t3, chk_win_inner
+    /* 4. SAFE button (742..846, 260..288) */
+    li t3, 742; blt t1, t3, chk_win_inner
+    li t3, 846; bgt t1, t3, chk_win_inner
+    li t3, 260; blt t2, t3, chk_win_inner
+    li t3, 288; bgt t2, t3, chk_win_inner
     la t0, cmd_status; li t4, 3; sw t4, 0(t0)
     la t0, dirty_flag; li t4, 1; sw t4, 0(t0)
     j he_done
@@ -2216,56 +2216,56 @@ wp_blit_cache:
 14: li t2, 5; bne t1, t2, 16f; la a2, s_set_title
 16: addi a0, s10, 104; addi a1, s11, 60; li a3, 0xFFF1F5F9; li a4, 1; call fb_puts_aa
 
-    /* 4. Right-top soft shadow + frosted-glass DitAI HUD Card */
-    li a0, 432; li a1, 56; li a2, 184; li a3, 180; li a4, 18; li a5, 48; call fb_shadow_rect
-    li a0, 428; li a1, 48; li a2, 184; li a3, 180; li a4, 18; li a5, 0xFF0F172A; li a6, 162; li a7, 0xFFFFFFFF
+    /* 4. Right-top soft shadow + frosted-glass DitAI HUD Card (x=604, y=140, w=260, h=180) */
+    li a0, 608; li a1, 148; li a2, 260; li a3, 180; li a4, 18; li a5, 52; call fb_shadow_rect
+    li a0, 604; li a1, 140; li a2, 260; li a3, 180; li a4, 18; li a5, 0xFF0F172A; li a6, 172; li a7, 0xFFFFFFFF
     call fb_glass_rect
-    li a0, 446; li a1, 64; la a2, s_ai_title; li a3, 0xFFE0F2FE; li a4, 2; call fb_puts_aa
-    li a0, 446; li a1, 98; la a2, s_ai_mode;  li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
-    li a0, 446; li a1, 134; la a2, s_ai_drv;  li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
-    li a0, 444; li a1, 168; li a2, 72; li a3, 28; li a4, 14; li a5, 0xFF0284C7; li a6, 225; li a7, 0xFFFFFFFF
+    li a0, 624; li a1, 158; la a2, s_ai_title; li a3, 0xFFE0F2FE; li a4, 2; call fb_puts_aa
+    li a0, 624; li a1, 192; la a2, s_ai_mode;  li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
+    li a0, 624; li a1, 228; la a2, s_ai_drv;   li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+    li a0, 622; li a1, 260; li a2, 104; li a3, 28; li a4, 14; li a5, 0xFF0284C7; li a6, 225; li a7, 0xFFFFFFFF
     call fb_glass_rect
-    li a0, 463; li a1, 178; la a2, s_btn_r; li a3, 0xFFFFFFFF; li a4, 1; call fb_puts_aa
-    li a0, 524; li a1, 168; li a2, 72; li a3, 28; li a4, 14; li a5, 0xFF059669; li a6, 225; li a7, 0xFFFFFFFF
+    li a0, 657; li a1, 270; la a2, s_btn_r; li a3, 0xFFFFFFFF; li a4, 1; call fb_puts_aa
+    li a0, 742; li a1, 260; li a2, 104; li a3, 28; li a4, 14; li a5, 0xFF059669; li a6, 225; li a7, 0xFFFFFFFF
     call fb_glass_rect
-    li a0, 545; li a1, 178; la a2, s_btn_s; li a3, 0xFFFFFFFF; li a4, 1; call fb_puts_aa
+    li a0, 779; li a1, 270; la a2, s_btn_s; li a3, 0xFFFFFFFF; li a4, 1; call fb_puts_aa
 
-    /* 5. Right-bottom soft shadow + frosted-glass Compositor Card */
-    li a0, 432; li a1, 252; li a2, 184; li a3, 128; li a4, 18; li a5, 48; call fb_shadow_rect
-    li a0, 428; li a1, 244; li a2, 184; li a3, 128; li a4, 18; li a5, 0xFF0F172A; li a6, 162; li a7, 0xFFFFFFFF
+    /* 5. Right-bottom soft shadow + frosted-glass Compositor Card (x=604, y=336, w=260, h=128) */
+    li a0, 608; li a1, 344; li a2, 260; li a3, 128; li a4, 18; li a5, 52; call fb_shadow_rect
+    li a0, 604; li a1, 336; li a2, 260; li a3, 128; li a4, 18; li a5, 0xFF0F172A; li a6, 172; li a7, 0xFFFFFFFF
     call fb_glass_rect
-    li a0, 446; li a1, 260; la a2, s_sp_title; li a3, 0xFF86EFAC; li a4, 1; call fb_puts_aa
-    li a0, 446; li a1, 278; la a2, s_sp_sub;   li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
-    li a0, 446; li a1, 306; li a2, 148; li a3, 1; li a4, 0xFF64748B; call fb_rect_fill
-    li a0, 446; li a1, 344; li a2, 16; li a3, 3; li a4, 0xFF38BDF8; call fb_rect_fill
-    li a0, 460; li a1, 338; li a2, 16; li a3, 3; li a4, 0xFF38BDF8; call fb_rect_fill
-    li a0, 474; li a1, 330; li a2, 16; li a3, 3; li a4, 0xFF38BDF8; call fb_rect_fill
-    li a0, 488; li a1, 321; li a2, 16; li a3, 3; li a4, 0xFF38BDF8; call fb_rect_fill
-    li a0, 502; li a1, 313; li a2, 16; li a3, 3; li a4, 0xFF38BDF8; call fb_rect_fill
-    li a0, 516; li a1, 308; li a2, 18; li a3, 3; li a4, 0xFF38BDF8; call fb_rect_fill
-    li a0, 534; li a1, 305; li a2, 60; li a3, 3; li a4, 0xFF38BDF8; call fb_rect_fill
-    li a0, 446; li a1, 354; la a2, s_sp_foot; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+    li a0, 624; li a1, 352; la a2, s_sp_title; li a3, 0xFF86EFAC; li a4, 1; call fb_puts_aa
+    li a0, 624; li a1, 370; la a2, s_sp_sub;   li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
+    li a0, 624; li a1, 398; li a2, 220; li a3, 1; li a4, 0xFF64748B; call fb_rect_fill
+    li a0, 624; li a1, 434; li a2, 24; li a3, 3; li a4, 0xFF38BDF8; call fb_rect_fill
+    li a0, 646; li a1, 428; li a2, 24; li a3, 3; li a4, 0xFF38BDF8; call fb_rect_fill
+    li a0, 668; li a1, 420; li a2, 24; li a3, 3; li a4, 0xFF38BDF8; call fb_rect_fill
+    li a0, 690; li a1, 412; li a2, 24; li a3, 3; li a4, 0xFF38BDF8; call fb_rect_fill
+    li a0, 712; li a1, 405; li a2, 24; li a3, 3; li a4, 0xFF38BDF8; call fb_rect_fill
+    li a0, 734; li a1, 400; li a2, 28; li a3, 3; li a4, 0xFF38BDF8; call fb_rect_fill
+    li a0, 762; li a1, 397; li a2, 82; li a3, 3; li a4, 0xFF38BDF8; call fb_rect_fill
+    li a0, 624; li a1, 444; la a2, s_sp_foot; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
 
-    /* 6. Floating frosted-glass Dock with soft shadow + 6 4x-supersampled iOS vector icons */
-    li a0, 150; li a1, 398; li a2, 348; li a3, 66; li a4, 24; li a5, 58; call fb_shadow_rect
-    li a0, 146; li a1, 390; li a2, 348; li a3, 68; li a4, 24; li a5, 0xFF1E293B; li a6, 128; li a7, 0xFFFFFFFF
+    /* 6. Centered bottom frosted-glass Dock (x=329, y=668, w=366, h=72) */
+    li a0, 333; li a1, 676; li a2, 366; li a3, 72; li a4, 24; li a5, 68; call fb_shadow_rect
+    li a0, 329; li a1, 668; li a2, 366; li a3, 72; li a4, 24; li a5, 0xFF1E293B; li a6, 138; li a7, 0xFFFFFFFF
     call fb_glass_rect
-    li a0, 163; li a1, 400; la a2, ico_files;    call fb_blit_icon
-    li a0, 217; li a1, 400; la a2, ico_shell;    call fb_blit_icon
-    li a0, 271; li a1, 400; la a2, ico_ai;       call fb_blit_icon
-    li a0, 325; li a1, 400; la a2, ico_monitor;  call fb_blit_icon
-    li a0, 379; li a1, 400; la a2, ico_notes;    call fb_blit_icon
-    li a0, 433; li a1, 400; la a2, ico_settings; call fb_blit_icon
+    li a0, 346; li a1, 679; la a2, ico_files;    call fb_blit_icon
+    li a0, 402; li a1, 679; la a2, ico_shell;    call fb_blit_icon
+    li a0, 458; li a1, 679; la a2, ico_ai;       call fb_blit_icon
+    li a0, 514; li a1, 679; la a2, ico_monitor;  call fb_blit_icon
+    li a0, 570; li a1, 679; la a2, ico_notes;    call fb_blit_icon
+    li a0, 626; li a1, 679; la a2, ico_settings; call fb_blit_icon
 
     /* Sleek white indicator pill under active Dock icon */
     la t0, active_app; lw t1, 0(t0)
-    li a0, 232
-    li t2, 1; bne t1, t2, 21f; li a0, 178; j 26f
-21: li t2, 2; bne t1, t2, 22f; li a0, 286; j 26f
-22: li t2, 3; bne t1, t2, 23f; li a0, 340; j 26f
-23: li t2, 4; bne t1, t2, 24f; li a0, 394; j 26f
-24: li t2, 5; bne t1, t2, 26f; li a0, 448
-26: li a1, 449; li a2, 14; li a3, 3; li a4, 0xFFF8FAFC; call fb_rect_fill
+    li a0, 417
+    li t2, 1; bne t1, t2, 21f; li a0, 361; j 26f
+21: li t2, 2; bne t1, t2, 22f; li a0, 473; j 26f
+22: li t2, 3; bne t1, t2, 23f; li a0, 529; j 26f
+23: li t2, 4; bne t1, t2, 24f; li a0, 585; j 26f
+24: li t2, 5; bne t1, t2, 26f; li a0, 641
+26: li a1, 729; li a2, 14; li a3, 3; li a4, 0xFFF8FAFC; call fb_rect_fill
 
     /* 7. Render dynamic text (skip main window content if win_hidden==1) */
     la t0, win_hidden; lw t1, 0(t0); bnez t1, 60f
@@ -2322,11 +2322,11 @@ fb_render_dynamic:
 fb_render_dynamic_text:
     addi sp, sp, -8; sw ra, 4(sp)
 
-    /* Live HUD Budget line (always visible on right card) */
-    li a0, 444; li a1, 114; la a2, s_ai_bud_pfx; li a3, 0xFF86EFAC; li a4, 1; call fb_puts_aa
+    /* Live HUD Budget line (always visible on centered right card) */
+    li a0, 624; li a1, 210; la a2, s_ai_bud_pfx; li a3, 0xFF86EFAC; li a4, 1; call fb_puts_aa
     la t0, agent_budget; lw a0, 0(t0); la a1, num_buf; call fmt_u32
-    li a0, 492; li a1, 114; la a2, num_buf; li a3, 0xFFFFFFFF; li a4, 1; call fb_puts_aa
-    li a0, 518; li a1, 114; la a2, s_ai_bud_sfx; li a3, 0xFF86EFAC; li a4, 1; call fb_puts_aa
+    li a0, 672; li a1, 210; la a2, num_buf; li a3, 0xFFFFFFFF; li a4, 1; call fb_puts_aa
+    li a0, 698; li a1, 210; la a2, s_ai_bud_sfx; li a3, 0xFF86EFAC; li a4, 1; call fb_puts_aa
 
     /* Dispatch main window content by active_app */
     la t0, active_app; lw t1, 0(t0)
@@ -2924,12 +2924,12 @@ fb_draw_toast:
     li t4, 10000000; divu t3, t3, t4
     bgt t3, t2, 8f
     addi sp, sp, -8; sw ra, 4(sp); sw t1, 0(sp)
-    li a0, 424; li a1, 38; li a2, 200; li a3, 30; li a4, 10; li a5, 64; call fb_shadow_rect
-    li a0, 420; li a1, 34; li a2, 200; li a3, 30; li a4, 10; li a5, 0xFF0F172A; li a6, 238; li a7, 0xFF34D399
+    li a0, 808; li a1, 42; li a2, 200; li a3, 30; li a4, 10; li a5, 64; call fb_shadow_rect
+    li a0, 804; li a1, 38; li a2, 200; li a3, 30; li a4, 10; li a5, 0xFF0F172A; li a6, 238; li a7, 0xFF34D399
     call fb_glass_rect
-    li a0, 434; li a1, 49; li a2, 4; li a3, 0xFF34D399; call fb_circle_aa
+    li a0, 818; li a1, 53; li a2, 4; li a3, 0xFF34D399; call fb_circle_aa
     lw a2, 0(sp)
-    li a0, 446; li a1, 44; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
+    li a0, 830; li a1, 48; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
     lw ra, 4(sp); addi sp, sp, 8
     ret
 8:  la t0, toast_msg; sw zero, 0(t0)
@@ -3073,7 +3073,7 @@ uart_puts:
 2:  lw s0, 0(sp); lw ra, 4(sp); addi sp, sp, 8; ret
 
 .section .rodata
-msg_boot:      .asciz "DitOS GFX v2.0.0: 1024x768 + FAT32-mini + UTF-8 + Audio/Browser + CLINT Preempt\r\n"
+msg_boot:      .asciz "DitOS GFX v2.1.0: Centered 1024x768 UI/UX Revamp + FAT32-mini + CLINT Preempt\r\n"
 msg_inp_ok:    .asciz "[ok] virtio-input device attached\r\n"
 msg_blk_rest:  .asciz "[ok] virtio-blk state restored\r\n"
 msg_fat_ok:    .asciz "[ok] FAT32 BPB validated via pure-Dit (dit_f150)\r\n"
@@ -3089,7 +3089,7 @@ keymap_tbl:
     .byte 'd','f','g','h','j','k','l',';', 39, 96, 0, 92, 'z','x','c','v'
     .byte 'b','n','m',','
 
-s_menu_l:      .asciz "DitOS v2.0.0   Files   Shell   Agent   Settings   Find   Calc"
+s_menu_l:      .asciz "DitOS v2.1.0   Files   Shell   Agent   Settings   Find   Calc"
 s_menu_r:      .asciz "RV32  1024x768  up "
 s_sec_u:       .asciz "s"
 s_dm_0:        .asciz "New File (+VFS)"
@@ -3258,7 +3258,7 @@ s_ts_res:      .asciz "Restored from Trash"
 s_ts_emp:      .asciz "Trash emptied"
 s_ts_spc:      .asciz "Switched Space"
 s_ts_open:     .asciz "Opened in app"
-s_st_3:        .asciz "Kernel  : DitOS v2.0.0 RV32IM"
+s_st_3:        .asciz "Kernel  : DitOS v2.1.0 RV32IM"
 s_st_th:       .asciz "Theme   : "
 s_th_0:        .asciz "Sunset (Pure-Dit f2)"
 s_th_1:        .asciz "Ocean  (Pure-Dit f3)"
