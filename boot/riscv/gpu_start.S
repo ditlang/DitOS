@@ -3073,13 +3073,13 @@ uart_puts:
 2:  lw s0, 0(sp); lw ra, 4(sp); addi sp, sp, 8; ret
 
 .section .rodata
-msg_boot:      .asciz "DitOS GFX v2.1.0: Centered 1024x768 UI/UX Revamp + FAT32-mini + CLINT Preempt\r\n"
+msg_boot:      .asciz "DitOS GFX v0.2.0-alpha: Centered 1024x768 + FAT32-mini + CLINT Preempt\r\n"
 msg_inp_ok:    .asciz "[ok] virtio-input device attached\r\n"
 msg_blk_rest:  .asciz "[ok] virtio-blk state restored\r\n"
 msg_fat_ok:    .asciz "[ok] FAT32 BPB validated via pure-Dit (dit_f150)\r\n"
 msg_blk_fresh: .asciz "[ok] virtio-blk attached (fresh disk, FAT32-mini ready)\r\n"
 msg_blk_saved: .asciz "[ok] state saved to virtio-blk\r\n"
-msg_ok:        .asciz "GPU_READY 1024x768 B8G8R8A8 (DitOS v2.0.0 integrated kernel live)\r\n"
+msg_ok:        .asciz "GPU_READY 1024x768 B8G8R8A8 (DitOS v0.2.0-alpha live)\r\n"
 msg_nogpu:     .asciz "ERR: virtio-gpu-device not found\r\n"
 
 /* Linux evdev scancodes 0..51 -> lowercase ASCII */
@@ -3089,7 +3089,7 @@ keymap_tbl:
     .byte 'd','f','g','h','j','k','l',';', 39, 96, 0, 92, 'z','x','c','v'
     .byte 'b','n','m',','
 
-s_menu_l:      .asciz "DitOS v2.1.0   Files   Shell   Agent   Settings   Find   Calc"
+s_menu_l:      .asciz "DitOS v0.2-alpha  Files  Shell  Agent  Settings  Find  Calc"
 s_menu_r:      .asciz "RV32  1024x768  up "
 s_sec_u:       .asciz "s"
 s_dm_0:        .asciz "New File (+VFS)"
@@ -3258,7 +3258,7 @@ s_ts_res:      .asciz "Restored from Trash"
 s_ts_emp:      .asciz "Trash emptied"
 s_ts_spc:      .asciz "Switched Space"
 s_ts_open:     .asciz "Opened in app"
-s_st_3:        .asciz "Kernel  : DitOS v2.1.0 RV32IM"
+s_st_3:        .asciz "Kernel  : DitOS v0.2.0-alpha RV32IM"
 s_st_th:       .asciz "Theme   : "
 s_th_0:        .asciz "Sunset (Pure-Dit f2)"
 s_th_1:        .asciz "Ocean  (Pure-Dit f3)"
