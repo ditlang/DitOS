@@ -1,0 +1,21 @@
+# DitOS / src/ui/os_hidpi.dt
+# Pure-Dit no_std HiDPI display mode, dirty-rect & GPU tile geometry helpers
+# Function IDs: f180..f185 (max 4 i32 params each)
+
+# f180: disp_mode_w(mode) -> 0=640, 1=1024, 2=1280, 3=1920, else 640
+f180 i>i ~ = 0 #1 #1024 ~ = 0 #2 #1280 ~ = 0 #3 #1920 #640
+
+# f181: disp_mode_h(mode) -> 0=480, 1=768, 2=720, 3=1080, else 480
+f181 i>i ~ = 0 #1 #768 ~ = 0 #2 #720 ~ = 0 #3 #1080 #480
+
+# f182: disp_fb_bytes(w, h) -> BGRA32 framebuffer bytes (w * h * 4), or -1 if invalid
+f182 ii>i ~ < 0 #1 #-1 ~ < 1 #1 #-1 * * 0 1 #4
+
+# f183: disp_scale_coord(val, scale_pct) -> scaled integer coord (100=1x, 150=1.5x, 200=2x)
+f183 ii>i ~ < 1 #50 0 / * 0 1 #100
+
+# f184: disp_dirty_area(x0, y0, x1, y1) -> area of dirty rectangle, or 0 if empty/inverted
+f184 iiii>i ~ < 2 0 #0 ~ < 3 1 #0 * - 2 0 - 3 1
+
+# f185: disp_gpu_tile_count(w, h) -> number of 64x64 GPU tiles covering (w, h)
+f185 ii>i ~ < 0 #1 #0 ~ < 1 #1 #0 * / + 0 #63 #64 / + 1 #63 #64
