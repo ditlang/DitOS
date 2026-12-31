@@ -60,6 +60,8 @@ extern int32_t dit_f182(int32_t, int32_t);
 extern int32_t dit_f183(int32_t, int32_t);
 extern int32_t dit_f184(int32_t, int32_t, int32_t, int32_t);
 extern int32_t dit_f185(int32_t, int32_t);
+extern int32_t dit_f186(int32_t);
+extern int32_t dit_f187(int32_t);
 
 static int pass = 0, fail = 0;
 #define CHECK(name, expr, want) do { \
@@ -145,6 +147,25 @@ int main(void) {
   CHECK("disp_dirty_ok",   dit_f184(10, 20, 50, 60), 1600);
   CHECK("disp_dirty_inv",  dit_f184(50, 60, 10, 20), 0);
   CHECK("disp_tiles_xga",  dit_f185(1024, 768), 192);
+  /* MacBook Pro M1 Retina modes (13", 14", 16") */
+  CHECK("mbp13_w",         dit_f180(4), 2560);
+  CHECK("mbp13_h",         dit_f181(4), 1600);
+  CHECK("mbp13_fb",        dit_f182(2560, 1600), 16384000);
+  CHECK("mbp13_scale",     dit_f186(4), 200);
+  CHECK("mbp13_log_w",     dit_f187(4), 1280);
+  CHECK("mbp13_tiles",     dit_f185(2560, 1600), 1000);
+  CHECK("mbp14_w",         dit_f180(5), 3024);
+  CHECK("mbp14_h",         dit_f181(5), 1964);
+  CHECK("mbp14_fb",        dit_f182(3024, 1964), 23756544);
+  CHECK("mbp14_scale",     dit_f186(5), 200);
+  CHECK("mbp14_log_w",     dit_f187(5), 1512);
+  CHECK("mbp14_tiles",     dit_f185(3024, 1964), 1488);
+  CHECK("mbp16_w",         dit_f180(6), 3456);
+  CHECK("mbp16_h",         dit_f181(6), 2234);
+  CHECK("mbp16_fb",        dit_f182(3456, 2234), 30882816);
+  CHECK("mbp16_scale",     dit_f186(6), 200);
+  CHECK("mbp16_log_w",     dit_f187(6), 1728);
+  CHECK("mbp16_tiles",     dit_f185(3456, 2234), 1890);
 
   printf("nextgen_subsystems: %d/%d assertions passed (fail=%d)\n", pass, pass + fail, fail);
   return fail ? 1 : 0;

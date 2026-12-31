@@ -1,12 +1,21 @@
 # DitOS / src/ui/os_hidpi.dt
-# Pure-Dit no_std HiDPI display mode, dirty-rect & GPU tile geometry helpers
-# Function IDs: f180..f185 (max 4 i32 params each)
+# Pure-Dit no_std HiDPI display mode, MacBook Pro M1 Retina presets, dirty-rect & GPU tile geometry
+# Function IDs: f180..f187 (max 4 i32 params each)
+#
+# Supported modes:
+#   0 = VGA      640 x  480 (1x)
+#   1 = XGA     1024 x  768 (1x)
+#   2 = HD      1280 x  720 (1x)
+#   3 = FHD     1920 x 1080 (1x)
+#   4 = MBP 13" 2560 x 1600 (2x Retina -> 1280 x  800 logical)
+#   5 = MBP 14" 3024 x 1964 (2x Retina -> 1512 x  982 logical)
+#   6 = MBP 16" 3456 x 2234 (2x Retina -> 1728 x 1117 logical)
 
-# f180: disp_mode_w(mode) -> 0=640, 1=1024, 2=1280, 3=1920, else 640
-f180 i>i ~ = 0 #1 #1024 ~ = 0 #2 #1280 ~ = 0 #3 #1920 #640
+# f180: disp_mode_w(mode) -> physical pixel width
+f180 i>i ~ = 0 #1 #1024 ~ = 0 #2 #1280 ~ = 0 #3 #1920 ~ = 0 #4 #2560 ~ = 0 #5 #3024 ~ = 0 #6 #3456 #640
 
-# f181: disp_mode_h(mode) -> 0=480, 1=768, 2=720, 3=1080, else 480
-f181 i>i ~ = 0 #1 #768 ~ = 0 #2 #720 ~ = 0 #3 #1080 #480
+# f181: disp_mode_h(mode) -> physical pixel height
+f181 i>i ~ = 0 #1 #768 ~ = 0 #2 #720 ~ = 0 #3 #1080 ~ = 0 #4 #1600 ~ = 0 #5 #1964 ~ = 0 #6 #2234 #480
 
 # f182: disp_fb_bytes(w, h) -> BGRA32 framebuffer bytes (w * h * 4), or -1 if invalid
 f182 ii>i ~ < 0 #1 #-1 ~ < 1 #1 #-1 * * 0 1 #4
@@ -19,3 +28,9 @@ f184 iiii>i ~ < 2 0 #0 ~ < 3 1 #0 * - 2 0 - 3 1
 
 # f185: disp_gpu_tile_count(w, h) -> number of 64x64 GPU tiles covering (w, h)
 f185 ii>i ~ < 0 #1 #0 ~ < 1 #1 #0 * / + 0 #63 #64 / + 1 #63 #64
+
+# f186: disp_mode_scale(mode) -> scale factor percentage (200 for Retina MBP M1 modes 4..6, else 100)
+f186 i>i ~ > 0 #3 ~ < 0 #7 #200 #100 #100
+
+# f187: disp_logical_w(mode) -> scaled logical UI width (physical_w * 100 / scale_pct)
+f187 i>i ~ = 0 #4 #1280 ~ = 0 #5 #1512 ~ = 0 #6 #1728 ~ = 0 #1 #1024 ~ = 0 #2 #1280 ~ = 0 #3 #1920 #640

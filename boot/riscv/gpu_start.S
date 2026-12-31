@@ -1153,15 +1153,21 @@ chk_win_inner:
     la t0, win_y; lw t3, 0(t0); addi t3, t3, -48; sub t2, t2, t3
 
 chk_theme_btn:
-    /* 5. Theme cycle button inside Settings app (44..220, 290..324) */
+    /* 5. Theme / Retina Profile buttons inside Settings app (y: 290..324) */
     la t0, active_app; lw t4, 0(t0); li t3, 5; bne t4, t3, chk_notes_save
-    li t3, 44;  blt t1, t3, he_done
-    li t3, 220; bgt t1, t3, he_done
     li t3, 290; blt t2, t3, he_done
     li t3, 324; bgt t2, t3, he_done
+    li t3, 226; blt t1, t3, 1f
+    li t3, 386; bgt t1, t3, he_done
+    la t0, disp_prof; lw t4, 0(t0); addi t4, t4, 1; andi t4, t4, 3; sw t4, 0(t0)
+    la a0, s_ts_dp; call toast_show
+    la t0, dirty_flag; li t4, 1; sw t4, 0(t0)
+    j he_done
+1:  li t3, 44;  blt t1, t3, he_done
+    li t3, 216; bgt t1, t3, he_done
     la t0, theme_id; lw t4, 0(t0); addi t4, t4, 1
-    li t3, 3; blt t4, t3, 1f; li t4, 0
-1:  sw t4, 0(t0)
+    li t3, 3; blt t4, t3, 2f; li t4, 0
+2:  sw t4, 0(t0)
     call blk_autosave
     la t0, dirty_flag; li t4, 1; sw t4, 0(t0)
     j he_done
@@ -1528,8 +1534,16 @@ tp_exec:
     li t5, 'q'; beq t4, t5, ex_calc_tog
     li t5, 'l'; beq t4, t5, ex_grid_tog
     li t5, 'i'; beq t4, t5, ex_space_next
+    li t5, 'y'; beq t4, t5, ex_disp_prof
     la t0, active_app; sw zero, 0(t0)
     la t0, cmd_status; li t5, 1; sw t5, 0(t0); j ex_clr_buf
+ex_disp_prof:
+    addi sp, sp, -4; sw ra, 0(sp)
+    la t0, disp_prof; lw t5, 0(t0); addi t5, t5, 1; andi t5, t5, 3; sw t5, 0(t0)
+    la t0, active_app; li t5, 5; sw t5, 0(t0)
+    la a0, s_ts_dp; call toast_show
+    lw ra, 0(sp); addi sp, sp, 4
+    j ex_clr_buf
 ex_space_next:
     addi sp, sp, -4; sw ra, 0(sp)
     call space_cycle
@@ -2732,10 +2746,37 @@ app_settings:
 31: li t2, 2; bne t1, t2, 32f; la a2, s_th_2
 32: addi a0, s10, 100; addi a1, s11, 210; li a3, 0xFFFDE68A; li a4, 1; call fb_puts_aa
 
-    /* Clickable Theme Cycle button (44..220, 290..324) */
-    addi a0, s10, 44; addi a1, s11, 290; li a2, 176; li a3, 34; li a4, 12; li a5, 0xFF0284C7; li a6, 215; li a7, 0xFFBAE6FD
+    /* Live MacBook Pro M1 Retina Profile readout (pure-Dit os_hidpi.dt f180/f181/f185/f186) */
+    addi a0, s10, 44; addi a1, s11, 236; la a2, s_st_dp; li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
+    la t0, disp_prof; lw t1, 0(t0)
+    la a2, s_dp_0
+    li t2, 1; bne t1, t2, 33f; la a2, s_dp_1; j 35f
+33: li t2, 2; bne t1, t2, 34f; la a2, s_dp_2; j 35f
+34: li t2, 3; bne t1, t2, 35f; la a2, s_dp_3
+35: addi a0, s10, 100; addi a1, s11, 236; li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
+    /* Live tile count for selected Retina profile */
+    la t0, disp_prof; lw t1, 0(t0)
+    li a0, 1
+    li t2, 1; bne t1, t2, 36f; li a0, 4; j 38f
+36: li t2, 2; bne t1, t2, 37f; li a0, 5; j 38f
+37: li t2, 3; bne t1, t2, 38f; li a0, 6
+38: addi sp, sp, -4; sw a0, 0(sp)
+    call dit_f180; mv s0, a0
+    lw a0, 0(sp); addi sp, sp, 4
+    call dit_f181; mv a1, a0; mv a0, s0
+    li a2, 0; li a3, 0; call dit_f185
+    la a1, num_buf; call fmt_u32
+    addi a0, s10, 44;  addi a1, s11, 260; la a2, s_dp_tl; li a3, 0xFF86EFAC; li a4, 1; call fb_puts_aa
+    addi a0, s10, 166; addi a1, s11, 260; la a2, num_buf; li a3, 0xFFFFFFFF; li a4, 1; call fb_puts_aa
+
+    /* Clickable Theme Cycle button (44..216, 290..324) */
+    addi a0, s10, 44; addi a1, s11, 290; li a2, 172; li a3, 34; li a4, 12; li a5, 0xFF0284C7; li a6, 215; li a7, 0xFFBAE6FD
     call fb_glass_rect
-    addi a0, s10, 74; addi a1, s11, 303; la a2, s_st_btn; li a3, 0xFFFFFFFF; li a4, 1; call fb_puts_aa
+    addi a0, s10, 66; addi a1, s11, 303; la a2, s_st_btn; li a3, 0xFFFFFFFF; li a4, 1; call fb_puts_aa
+    /* Clickable Retina Profile Cycle button (226..386, 290..324) */
+    addi a0, s10, 226; addi a1, s11, 290; li a2, 160; li a3, 34; li a4, 12; li a5, 0xFF4F46E5; li a6, 215; li a7, 0xFFC7D2FE
+    call fb_glass_rect
+    addi a0, s10, 250; addi a1, s11, 303; la a2, s_dp_btn; li a3, 0xFFFFFFFF; li a4, 1; call fb_puts_aa
     addi a0, s10, 44; addi a1, s11, 338; la a2, s_hint_d; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
 
 dyn_done:
@@ -3204,7 +3245,7 @@ s_nt_sv1:      .asciz "Saved to virtio-blk!"
 s_nt_sv2:      .asciz "Saved in RAM (no disk)"
 
 s_st_hdr:      .asciz "System & Display Settings"
-s_st_1:        .asciz "Display : 640x480 B8G8R8A8_UNORM"
+s_st_1:        .asciz "Display : 1024x768 B8G8R8A8_UNORM"
 s_st_2:        .asciz "Input   : VirtIO-Input KB+Tablet"
 s_nt_copy:     .asciz "Copy"
 s_nt_paste:    .asciz "Paste"
@@ -3263,7 +3304,15 @@ s_st_th:       .asciz "Theme   : "
 s_th_0:        .asciz "Sunset (Pure-Dit f2)"
 s_th_1:        .asciz "Ocean  (Pure-Dit f3)"
 s_th_2:        .asciz "Midnight (Pure-Dit f4)"
-s_st_btn:      .asciz "Cycle Wallpaper Theme"
+s_st_btn:      .asciz "Cycle Theme"
+s_st_dp:       .asciz "Target  : "
+s_dp_0:        .asciz "XGA 1024x768 (1x)"
+s_dp_1:        .asciz "MBP 13 M1 2560x1600 (2x)"
+s_dp_2:        .asciz "MBP 14 M1 3024x1964 (2x)"
+s_dp_3:        .asciz "MBP 16 M1 3456x2234 (2x)"
+s_dp_tl:       .asciz "GPU 64x64 tiles:"
+s_dp_btn:      .asciz "Retina Mode"
+s_ts_dp:       .asciz "Retina profile set"
 s_hint_d:      .asciz "Click Dock or press T for Shell"
 
 s_ai_title:    .asciz "DitAI HUD"
@@ -3385,3 +3434,4 @@ toast_until:   .word 0
 preempt_ticks: .word 0
 fat_ready:     .word 0
 fat_data_sec:  .word 0
+disp_prof:     .word 0
