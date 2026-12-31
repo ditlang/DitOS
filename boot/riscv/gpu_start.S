@@ -66,6 +66,10 @@
 .equ ABS_X,       0
 .equ ABS_Y,       1
 .equ BTN_LEFT,    272
+.equ BTN_RIGHT,   273
+.equ KEY_LSHIFT,  42
+.equ KEY_RSHIFT,  54
+.equ CLINT_MTIME, 0x0200BFF8
 
 _start:
     la sp, _stack_top
@@ -472,16 +476,37 @@ abs_y:
     j he_done
 
 on_key:
+    /* Track Shift press (value=1) & release (value=0) */
+    li t0, KEY_LSHIFT; beq a2, t0, on_shift
+    li t0, KEY_RSHIFT; beq a2, t0, on_shift
     li t0, 1
     bne a3, t0, he_done     /* handle press only (value==1) */
     li t0, BTN_LEFT
     beq a2, t0, on_click
+    li t0, BTN_RIGHT
+    beq a2, t0, on_rclick
 
-    /* Translate evdev keycode -> ASCII via lookup table */
+    /* Translate evdev keycode -> ASCII via lookup table (with Shift uppercase!) */
     mv a0, a2
     call evdev_to_ascii
     beqz a0, he_done
     call term_push_char
+    j he_done
+
+on_shift:
+    la t0, shift_down; sw a3, 0(t0)
+    j he_done
+
+on_rclick:
+    la t0, ctx_open; li t4, 1; sw t4, 0(t0)
+    la t0, menu_open; sw zero, 0(t0)
+    la t0, cursor_x; lw t1, 0(t0)
+    li t2, 480; ble t1, t2, 1f; li t1, 480
+1:  la t0, ctx_x; sw t1, 0(t0)
+    la t0, cursor_y; lw t1, 0(t0)
+    li t2, 260; ble t1, t2, 2f; li t1, 260
+2:  la t0, ctx_y; sw t1, 0(t0)
+    la t0, dirty_flag; li t4, 1; sw t4, 0(t0)
     j he_done
 
 on_click:
@@ -489,14 +514,66 @@ on_click:
     la t0, cursor_x; lw t1, 0(t0)
     la t0, cursor_y; lw t2, 0(t0)
 
-    /* 1. Top menu bar quick app links (y: 0..28) */
-    li t3, 28; bgt t2, t3, chk_dock
-    li t3, 120; blt t1, t3, he_done
-    li t3, 175; blt t1, t3, set_app_files
+    /* Dismiss context menu on left click */
+    la t0, ctx_open; lw t4, 0(t0)
+    beqz t4, chk_menu_open
+    sw zero, 0(t0)
+    la t0, dirty_flag; li t4, 1; sw t4, 0(t0)
+    j he_done
+
+chk_menu_open:
+    /* Handle clicks inside open dropdown menu (x: 8..164, y: 28..138) */
+    la t0, menu_open; lw t4, 0(t0)
+    beqz t4, chk_menubar
+    sw zero, 0(t0)
+    la t0, dirty_flag; li t4, 1; sw t4, 0(t0)
+    li t3, 8;   blt t1, t3, chk_menubar
+    li t3, 164; bgt t1, t3, chk_menubar
+    li t3, 28;  blt t2, t3, chk_menubar
+    li t3, 138; bgt t2, t3, chk_menubar
+    addi t4, t2, -28
+    li t3, 22; divu t4, t4, t3
+    beqz t4, finder_new_file
+    li t3, 1; beq t4, t3, toggle_max
+    li t3, 2; beq t4, t3, cycle_theme_now
+    li t3, 3; beq t4, t3, toggle_hide
+    j set_app_notes
+
+toggle_max:
+    la t0, win_max; lw t4, 0(t0); xori t4, t4, 1; sw t4, 0(t0)
+    la t0, win_hidden; sw zero, 0(t0)
+    la t0, dirty_flag; li t4, 1; sw t4, 0(t0); j he_done
+toggle_hide:
+    la t0, win_hidden; li t4, 1; sw t4, 0(t0)
+    la t0, dirty_flag; li t4, 1; sw t4, 0(t0); j he_done
+cycle_theme_now:
+    la t0, theme_id; lw t4, 0(t0); addi t4, t4, 1
+    li t3, 3; blt t4, t3, 1f; li t4, 0
+1:  sw t4, 0(t0)
+    la t0, dirty_flag; li t4, 1; sw t4, 0(t0); j he_done
+
+chk_menubar:
+    /* 1. Top menu bar (y: 0..28): DitOS logo opens dropdown, others switch apps */
+    li t3, 28; bgt t2, t3, chk_traffic
+    li t3, 112; bge t1, t3, 1f
+    la t0, menu_open; li t4, 1; sw t4, 0(t0)
+    la t0, dirty_flag; li t4, 1; sw t4, 0(t0); j he_done
+1:  li t3, 175; blt t1, t3, set_app_files
     li t3, 235; blt t1, t3, set_app_shell
     li t3, 295; blt t1, t3, set_app_agent
     li t3, 370; blt t1, t3, set_app_settings
     j he_done
+
+chk_traffic:
+    /* 1b. Working traffic lights (🔴 Close / 🟡 Minimize / 🟢 Maximize) */
+    li t3, 56; blt t2, t3, chk_dock
+    li t3, 72; bgt t2, t3, chk_dock
+    li t3, 42; blt t1, t3, chk_dock
+    li t3, 55; ble t1, t3, toggle_hide      /* 🔴 Close */
+    li t3, 60; blt t1, t3, chk_dock
+    li t3, 73; ble t1, t3, toggle_hide      /* 🟡 Minimize */
+    li t3, 78; blt t1, t3, chk_dock
+    li t3, 91; ble t1, t3, toggle_max       /* 🟢 Maximize */
 
 chk_dock:
     /* 2. Floating Dock icons (y: 400..450) */
@@ -524,6 +601,8 @@ set_app_notes:    la t0, active_app; li t4, 4; j set_app_done
 set_app_settings: la t0, active_app; li t4, 5
 set_app_done:
     sw t4, 0(t0)
+    la t0, win_hidden; sw zero, 0(t0)
+    la t0, menu_open; sw zero, 0(t0)
     la t0, dirty_flag; li t4, 1; sw t4, 0(t0)
     j he_done
 
@@ -637,7 +716,12 @@ evdev_to_ascii:
     bge a0, t2, ret_zero
     add t1, t1, a0
     lbu a0, 0(t1)
-    ret
+    /* Apply Shift uppercase for 'a'..'z' */
+    la t2, shift_down; lw t3, 0(t2); beqz t3, 1f
+    li t2, 'a'; blt a0, t2, 1f
+    li t2, 'z'; bgt a0, t2, 1f
+    addi a0, a0, -32
+1:  ret
 ret_cr:   li a0, 10; ret
 ret_bs:   li a0, 8;  ret
 ret_sp:   li a0, 32; ret
@@ -656,8 +740,32 @@ uart_poll_nonblock:
     call term_push_char
 1:  lw ra, 4(sp); addi sp, sp, 8; ret
 
-/* Append typed char into visible terminal buffer & mark dirty */
+/* Append typed char into visible terminal buffer (or note_buf when Notes Editor is active) */
 term_push_char:
+    /* If active_app == 4 (Notes editor), handle typing directly into note_buf */
+    la t0, active_app; lw t1, 0(t0); li t2, 4; bne t1, t2, tp_shell
+    li t2, 27; beq a0, t2, tp_note_esc
+    la t0, note_len; lw t1, 0(t0)
+    li t2, 8; beq a0, t2, tp_note_bs
+    li t2, 32; blt a0, t2, tp_done
+    li t2, 40; bge t1, t2, tp_done
+    la t3, note_buf; add t3, t3, t1
+    sb a0, 0(t3); sb zero, 1(t3)
+    addi t1, t1, 1; sw t1, 0(t0)
+    la t0, dirty_flag; li t1, 1; sw t1, 0(t0)
+    j tp_done
+tp_note_bs:
+    beqz t1, tp_done
+    addi t1, t1, -1; sw t1, 0(t0)
+    la t3, note_buf; add t3, t3, t1; sb zero, 0(t3)
+    la t0, dirty_flag; li t1, 1; sw t1, 0(t0)
+    j tp_done
+tp_note_esc:
+    la t0, active_app; sw zero, 0(t0)
+    la t0, dirty_flag; li t1, 1; sw t1, 0(t0)
+    j tp_done
+
+tp_shell:
     la t0, term_len
     lw t1, 0(t0)
     li t2, 8
@@ -688,7 +796,7 @@ tp_bs:
     la t0, dirty_flag; li t1, 1; sw t1, 0(t0)
     j tp_done
 tp_exec:
-    /* Command match on first char: h/t/a/c + app switchers f/m/n/s + g=theme + j/k=file nav */
+    /* Command match on first char: h/t/a/c + f/m/n/s + g=theme + j/k/w/d/1..5 + o=menu x=ctx z=max */
     la t3, term_buf
     lbu t4, 0(t3)
     li t5, 'h'; beq t4, t5, ex_health
@@ -709,6 +817,9 @@ tp_exec:
     li t5, '3'; beq t4, t5, ex_cat_2
     li t5, '4'; beq t4, t5, ex_cat_3
     li t5, '5'; beq t4, t5, ex_cat_4
+    li t5, 'o'; beq t4, t5, ex_menu_tog
+    li t5, 'x'; beq t4, t5, ex_ctx_tog
+    li t5, 'z'; beq t4, t5, ex_max_tog
     la t0, active_app; sw zero, 0(t0)
     la t0, cmd_status; li t5, 1; sw t5, 0(t0); j ex_clr_buf
 ex_health:    la t0, active_app; sw zero, 0(t0); la t0, cmd_status; li t5, 1; sw t5, 0(t0); j ex_clr_buf
@@ -766,6 +877,20 @@ ex_cat_go:
     sw t5, 0(t0)
     la t0, active_app; li t5, 1; sw t5, 0(t0)
     la t0, file_sel; sw zero, 0(t0)
+    j ex_clr_buf
+ex_menu_tog:
+    la t0, menu_open; lw t5, 0(t0); xori t5, t5, 1; sw t5, 0(t0)
+    la t0, ctx_open; sw zero, 0(t0)
+    j ex_clr_buf
+ex_ctx_tog:
+    la t0, ctx_open; lw t5, 0(t0); xori t5, t5, 1; sw t5, 0(t0)
+    la t0, menu_open; sw zero, 0(t0)
+    la t0, ctx_x; li t5, 340; sw t5, 0(t0)
+    la t0, ctx_y; li t5, 180; sw t5, 0(t0)
+    j ex_clr_buf
+ex_max_tog:
+    la t0, win_max; lw t5, 0(t0); xori t5, t5, 1; sw t5, 0(t0)
+    la t0, win_hidden; sw zero, 0(t0)
 ex_clr_buf:
     la t0, term_len; sw zero, 0(t0)
     la t3, term_buf; sb zero, 0(t3)
@@ -1180,11 +1305,17 @@ wp_put:
     sw a0, 0(s2); addi s2, s2, 4; addi s0, s0, 1; j 2b
 4:  addi s1, s1, 1; j 1b
 3:
-    /* 2. Frosted-glass top menu bar */
+    /* 2. Frosted-glass top menu bar + live CLINT mtime clock */
     li a0, 0; li a1, 0; li a2, 640; li a3, 28; li a4, 0; li a5, 0xFF0F172A; li a6, 175; li a7, 0xFF94A3B8
     call fb_glass_rect
     li a0, 14; li a1, 10; la a2, s_menu_l; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
-    li a0, 476; li a1, 10; la a2, s_menu_r; li a3, 0xFF86EFAC; li a4, 1; call fb_puts_aa
+    li a0, 468; li a1, 10; la a2, s_menu_r; li a3, 0xFF86EFAC; li a4, 1; call fb_puts_aa
+    /* Read QEMU virt CLINT mtime (10 MHz -> divide by 10,000,000 for live seconds) */
+    li t0, CLINT_MTIME; lw a0, 0(t0)
+    li t1, 10000000; divu a0, a0, t1
+    la a1, num_buf; call fmt_u32
+    li a0, 588; li a1, 10; la a2, num_buf; li a3, 0xFFFFFFFF; li a4, 1; call fb_puts_aa
+    li a0, 608; li a1, 10; la a2, s_sec_u; li a3, 0xFF94A3B8; li a4, 1; call fb_puts_aa
 
     /* 3. Soft drop shadow + Left frosted-glass Main App Window */
     li a0, 32; li a1, 56; li a2, 384; li a3, 324; li a4, 18; li a5, 52; call fb_shadow_rect
@@ -1257,8 +1388,33 @@ wp_put:
 24: li t2, 5; bne t1, t2, 26f; li a0, 448
 26: li a1, 449; li a2, 14; li a3, 3; li a4, 0xFFF8FAFC; call fb_rect_fill
 
-    /* 7. Render dynamic text (active app view, HUD budget, cursor) */
+    /* 7. Render dynamic text (skip main window content if win_hidden==1) */
+    la t0, win_hidden; lw t1, 0(t0); bnez t1, 60f
     call fb_render_dynamic_text
+60:
+    /* 8. Frosted-glass macOS Dropdown Menu (menu_open == 1) */
+    la t0, menu_open; lw t1, 0(t0); beqz t1, 61f
+    li a0, 12; li a1, 32; li a2, 160; li a3, 114; li a4, 10; li a5, 58; call fb_shadow_rect
+    li a0, 8;  li a1, 28; li a2, 160; li a3, 114; li a4, 10; li a5, 0xFF1E293B; li a6, 228; li a7, 0xFFFFFFFF
+    call fb_glass_rect
+    li a0, 20; li a1, 37;  la a2, s_dm_0; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
+    li a0, 20; li a1, 59;  la a2, s_dm_1; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
+    li a0, 20; li a1, 81;  la a2, s_dm_2; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
+    li a0, 20; li a1, 103; la a2, s_dm_3; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
+    li a0, 20; li a1, 124; la a2, s_dm_4; li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
+61:
+    /* 9. Frosted-glass Right-Click Context Menu (ctx_open == 1) */
+    la t0, ctx_open; lw t1, 0(t0); beqz t1, 62f
+    la t0, ctx_x; lw s0, 0(t0)
+    la t0, ctx_y; lw s1, 0(t0)
+    addi a0, s0, 4; addi a1, s1, 4; li a2, 138; li a3, 92; li a4, 10; li a5, 58; call fb_shadow_rect
+    mv a0, s0; mv a1, s1; li a2, 138; li a3, 92; li a4, 10; li a5, 0xFF1E293B; li a6, 230; li a7, 0xFFFFFFFF
+    call fb_glass_rect
+    addi a0, s0, 12; addi a1, s1, 10; la a2, s_cx_0; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
+    addi a0, s0, 12; addi a1, s1, 31; la a2, s_cx_1; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
+    addi a0, s0, 12; addi a1, s1, 52; la a2, s_cx_2; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
+    addi a0, s0, 12; addi a1, s1, 73; la a2, s_cx_3; li a3, 0xFF4ADE80; li a4, 1; call fb_puts_aa
+62:
     call fb_draw_cursor
 
     lw s3, 4(sp); lw s2, 8(sp); lw s1, 12(sp); lw s0, 16(sp); lw ra, 20(sp); addi sp, sp, 24
@@ -1500,13 +1656,17 @@ app_monitor:
 
 app_notes:
     li a0, 44; li a1, 96;  la a2, s_nt_hdr; li a3, 0xFFFDE68A; li a4, 1; call fb_puts_aa
-    li a0, 44; li a1, 120; la a2, s_nt_1;   li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
-    li a0, 44; li a1, 142; la a2, s_nt_2;   li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
-    li a0, 44; li a1, 164; la a2, s_nt_3;   li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
-    li a0, 44; li a1, 186; la a2, s_nt_4;   li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
-    li a0, 44; li a1, 208; la a2, s_nt_5;   li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
-    li a0, 44; li a1, 230; la a2, s_nt_6;   li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
-    li a0, 44; li a1, 336; la a2, s_hint_d; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+    li a0, 44; li a1, 118; la a2, s_nt_sub; li a3, 0xFF94A3B8; li a4, 1; call fb_puts_aa
+    /* Live frosted-glass text editor buffer card */
+    li a0, 42; li a1, 138; li a2, 356; li a3, 146; li a4, 12; li a5, 0xFF1E293B; li a6, 185; li a7, 0xFFFFFFFF
+    call fb_glass_rect
+    li a0, 54; li a1, 152; la a2, note_buf; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
+    /* Live cursor block */
+    la t0, note_len; lw t1, 0(t0)
+    li t2, 6; mul t1, t1, t2; addi a0, t1, 56
+    li a1, 151; li a2, 6; li a3, 12; li a4, 0xFFFBBF24; call fb_rect_fill
+    li a0, 44; li a1, 302; la a2, s_nt_6;   li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
+    li a0, 44; li a1, 336; la a2, s_nt_ft;  li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
     j dyn_done
 
 app_settings:
@@ -1552,10 +1712,20 @@ keymap_tbl:
     .byte 'd','f','g','h','j','k','l',';', 39, 96, 0, 92, 'z','x','c','v'
     .byte 'b','n','m',','
 
-s_menu_l:      .asciz "DitOS v0.5.0   Files   Shell   Agent   Settings"
-s_menu_r:      .asciz "RV32  640x480  GPU+IN"
+s_menu_l:      .asciz "DitOS v0.6.0   Files   Shell   Agent   Settings"
+s_menu_r:      .asciz "RV32  640x480  up "
+s_sec_u:       .asciz "s"
+s_dm_0:        .asciz "New File (+VFS)"
+s_dm_1:        .asciz "Toggle Maximize"
+s_dm_2:        .asciz "Cycle Theme"
+s_dm_3:        .asciz "Minimize Window"
+s_dm_4:        .asciz "Open Notes Editor"
+s_cx_0:        .asciz "New File"
+s_cx_1:        .asciz "Refresh VFS"
+s_cx_2:        .asciz "Switch Theme"
+s_cx_3:        .asciz "Open Shell"
 s_term_title:  .asciz "DitOS Shell (virtio-input)"
-s_files_title: .asciz "Finder — DitOS VFS"
+s_files_title: .asciz "Finder - DitOS VFS"
 s_agent_title: .asciz "DitOS AI Agent Console"
 s_mon_title:   .asciz "DitOS System Monitor"
 s_notes_title: .asciz "DitOS Notes & Shortcuts"
@@ -1639,13 +1809,10 @@ s_mn_2:        .asciz "GPU Framebuffer: 1.2 MB B8G8R8A8"
 s_mn_clk:      .asciz "Mouse clicks live: "
 s_mn_3:        .asciz "Zero Linux | Zero libc | RV32IM"
 
-s_nt_hdr:      .asciz "DitOS GUI Quick Guide"
-s_nt_1:        .asciz "Dock F : VFS Files Explorer"
-s_nt_2:        .asciz "Dock T : Interactive Shell"
-s_nt_3:        .asciz "Dock A : DitAI Agent Console"
-s_nt_4:        .asciz "Dock M : System Monitor"
-s_nt_5:        .asciz "Dock S : Settings & Live Theme"
-s_nt_6:        .asciz "Shell 'g' cycles wallpaper theme!"
+s_nt_hdr:      .asciz "DitOS Notes - Live Text Editor"
+s_nt_sub:      .asciz "Type directly (Shift=UPPER, Backspace, Esc=Shell)"
+s_nt_6:        .asciz "Shortcuts: o=Menu | x=Ctx | z=Max | g=Theme"
+s_nt_ft:       .asciz "Live RAM editor buffer (Esc returns to Shell)"
 
 s_st_hdr:      .asciz "System & Display Settings"
 s_st_1:        .asciz "Display : 640x480 B8G8R8A8_UNORM"
@@ -1693,8 +1860,17 @@ active_app:    .word 0
 file_sel:      .word 0
 finder_cat:    .word 0
 user_files:    .word 0
+shift_down:    .word 0
+menu_open:     .word 0
+ctx_open:      .word 0
+ctx_x:         .word 0
+ctx_y:         .word 0
+win_hidden:    .word 0
+win_max:       .word 0
+note_len:      .word 0
 theme_id:      .word 0
 click_count:   .word 0
 term_len:      .word 0
 term_buf:      .space 32
 num_buf:       .space 16
+note_buf:      .space 48
