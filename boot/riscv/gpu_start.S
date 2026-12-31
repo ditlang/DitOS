@@ -564,15 +564,62 @@ chk_theme_btn:
     j he_done
 
 chk_file_row:
-    /* 6. Interactive File Explorer row click (active_app==1, x: 40..396, y: 114..245) */
+    /* 6. macOS Finder clicks (active_app==1) */
     la t0, active_app; lw t4, 0(t0); li t3, 1; bne t4, t3, he_done
-    li t3, 40;  blt t1, t3, he_done
-    li t3, 396; bgt t1, t3, he_done
-    li t3, 114; blt t2, t3, he_done
-    li t3, 246; bge t2, t3, he_done
-    addi t4, t2, -114
-    li t3, 22; divu t4, t4, t3      /* row index 0..5 */
-    li t3, 5; ble t4, t3, 2f; li t4, 5
+
+    /* 6a. Toolbar +New button (x: 288..342, y: 52..76) */
+    li t3, 52; blt t2, t3, chk_finder_sb
+    li t3, 76; bgt t2, t3, chk_finder_sb
+    li t3, 288; blt t1, t3, chk_finder_sb
+    li t3, 342; ble t1, t3, finder_new_file
+    /* 6b. Toolbar Del button (x: 348..396, y: 52..76) */
+    li t3, 348; blt t1, t3, he_done
+    li t3, 396; ble t1, t3, finder_del_file
+    j he_done
+
+finder_new_file:
+    la t0, user_files; lw t4, 0(t0)
+    li t3, 3; bge t4, t3, he_done   /* max 3 new user files (rows 6..8) */
+    addi t4, t4, 1; sw t4, 0(t0)
+    addi t4, t4, 5                  /* select newly created row (6..8) */
+    la t0, file_sel; sw t4, 0(t0)
+    la t0, finder_cat; sw zero, 0(t0)
+    la t0, dirty_flag; li t4, 1; sw t4, 0(t0)
+    j he_done
+
+finder_del_file:
+    la t0, user_files; lw t4, 0(t0)
+    beqz t4, he_done
+    addi t4, t4, -1; sw t4, 0(t0)
+    la t0, file_sel; lw t3, 0(t0)
+    addi t5, t4, 6
+    blt t3, t5, 1f; li t3, 0; sw t3, 0(t0)
+1:  la t0, dirty_flag; li t4, 1; sw t4, 0(t0)
+    j he_done
+
+chk_finder_sb:
+    /* 6c. Left Sidebar Favorites (x: 32..136, y: 112..222) */
+    li t3, 32;  blt t1, t3, chk_finder_list
+    li t3, 136; bgt t1, t3, chk_finder_list
+    li t3, 112; blt t2, t3, he_done
+    li t3, 222; bge t2, t3, he_done
+    addi t4, t2, -112
+    li t3, 22; divu t4, t4, t3      /* category 0..4 */
+    li t3, 4; ble t4, t3, 3f; li t4, 4
+3:  la t0, finder_cat; sw t4, 0(t0)
+    la t0, file_sel; sw zero, 0(t0)
+    la t0, dirty_flag; li t4, 1; sw t4, 0(t0)
+    j he_done
+
+chk_finder_list:
+    /* 6d. File list row click (x: 144..400, y: 112..248) */
+    li t3, 144; blt t1, t3, he_done
+    li t3, 400; bgt t1, t3, he_done
+    li t3, 112; blt t2, t3, he_done
+    li t3, 250; bge t2, t3, he_done
+    addi t4, t2, -112
+    li t3, 20; divu t4, t4, t3
+    li t3, 6; ble t4, t3, 2f; li t4, 6
 2:  la t0, file_sel; sw t4, 0(t0)
     la t0, dirty_flag; li t4, 1; sw t4, 0(t0)
 he_done:
@@ -655,6 +702,13 @@ tp_exec:
     li t5, 'g'; beq t4, t5, ex_theme
     li t5, 'j'; beq t4, t5, ex_file_next
     li t5, 'k'; beq t4, t5, ex_file_prev
+    li t5, 'w'; beq t4, t5, ex_file_new
+    li t5, 'd'; beq t4, t5, ex_file_del
+    li t5, '1'; beq t4, t5, ex_cat_0
+    li t5, '2'; beq t4, t5, ex_cat_1
+    li t5, '3'; beq t4, t5, ex_cat_2
+    li t5, '4'; beq t4, t5, ex_cat_3
+    li t5, '5'; beq t4, t5, ex_cat_4
     la t0, active_app; sw zero, 0(t0)
     la t0, cmd_status; li t5, 1; sw t5, 0(t0); j ex_clr_buf
 ex_health:    la t0, active_app; sw zero, 0(t0); la t0, cmd_status; li t5, 1; sw t5, 0(t0); j ex_clr_buf
@@ -687,6 +741,31 @@ ex_file_prev:
     la t0, file_sel; lw t5, 0(t0); addi t5, t5, -1
     bgez t5, 1f; li t5, 5
 1:  sw t5, 0(t0)
+    j ex_clr_buf
+ex_file_new:
+    la t0, active_app; li t5, 1; sw t5, 0(t0)
+    la t0, finder_cat; sw zero, 0(t0)
+    la t0, user_files; lw t5, 0(t0)
+    li t6, 3; bge t5, t6, ex_clr_buf
+    addi t5, t5, 1; sw t5, 0(t0)
+    addi t5, t5, 5; la t0, file_sel; sw t5, 0(t0)
+    j ex_clr_buf
+ex_file_del:
+    la t0, active_app; li t5, 1; sw t5, 0(t0)
+    la t0, user_files; lw t5, 0(t0)
+    beqz t5, ex_clr_buf
+    addi t5, t5, -1; sw t5, 0(t0)
+    la t0, file_sel; sw zero, 0(t0)
+    j ex_clr_buf
+ex_cat_0: la t0, finder_cat; li t5, 0; j ex_cat_go
+ex_cat_1: la t0, finder_cat; li t5, 1; j ex_cat_go
+ex_cat_2: la t0, finder_cat; li t5, 2; j ex_cat_go
+ex_cat_3: la t0, finder_cat; li t5, 3; j ex_cat_go
+ex_cat_4: la t0, finder_cat; li t5, 4
+ex_cat_go:
+    sw t5, 0(t0)
+    la t0, active_app; li t5, 1; sw t5, 0(t0)
+    la t0, file_sel; sw zero, 0(t0)
 ex_clr_buf:
     la t0, term_len; sw zero, 0(t0)
     la t3, term_buf; sb zero, 0(t3)
@@ -1238,62 +1317,160 @@ app_shell:
     j dyn_done
 
 app_files:
-    /* Column headers + subtle divider */
-    li a0, 50;  li a1, 94; la a2, s_fh_n; li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
-    li a0, 224; li a1, 94; la a2, s_fh_m; li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
-    li a0, 304; li a1, 94; la a2, s_fh_s; li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
-    li a0, 44;  li a1, 108; li a2, 352; li a3, 1; li a4, 0xFF334155; call fb_rect_fill
+    /* --- Finder Toolbar buttons in window header (+New & Del) --- */
+    li a0, 288; li a1, 53; li a2, 54; li a3, 22; li a4, 7; li a5, 0xFF0284C7; li a6, 210; li a7, 0xFFFFFFFF
+    call fb_glass_rect
+    li a0, 297; li a1, 59; la a2, s_fb_new; li a3, 0xFFFFFFFF; li a4, 1; call fb_puts_aa
+    li a0, 348; li a1, 53; li a2, 48; li a3, 22; li a4, 7; li a5, 0xFF334155; li a6, 190; li a7, 0xFFFFFFFF
+    call fb_glass_rect
+    li a0, 362; li a1, 59; la a2, s_fb_del; li a3, 0xFFFCA5A5; li a4, 1; call fb_puts_aa
 
-    /* Rounded frosted-blue highlight pill behind selected row (file_sel: 0..5) */
-    la t0, file_sel; lw t1, 0(t0)
-    li t2, 22; mul t1, t1, t2; addi a1, t1, 113
-    li a0, 42; li a2, 356; li a3, 21; li a4, 8; li a5, 0xFF0284C7; li a6, 120; li a7, 0xFF7DD3FC
+    /* --- Left macOS Finder Sidebar (x: 29..136) + vertical hairline divider --- */
+    li a0, 29; li a1, 80; li a2, 108; li a3, 290; li a4, 12; li a5, 0xFF0B1220; li a6, 120; li a7, 0xFFFFFFFF
+    call fb_glass_rect
+    li a0, 137; li a1, 80; li a2, 1; li a3, 291; li a4, 0xFF334155; call fb_rect_fill
+    li a0, 40; li a1, 93; la a2, s_sb_hdr; li a3, 0xFF94A3B8; li a4, 1; call fb_puts_aa
+
+    /* Active sidebar highlight pill (finder_cat: 0..4) */
+    la t0, finder_cat; lw t1, 0(t0)
+    li t2, 22; mul t1, t1, t2; addi a1, t1, 111
+    li a0, 35; li a2, 96; li a3, 20; li a4, 6; li a5, 0xFF334155; li a6, 195; li a7, 0xFF94A3B8
     call fb_glass_rect
 
-    /* Row 0: /boot/ditos-gfx.elf */
-    li a0, 50;  li a1, 119; la a2, s_fn_0; li a3, 0xFF4ADE80; li a4, 1; call fb_puts_aa
-    li a0, 224; li a1, 119; la a2, s_fm_0; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
-    li a0, 304; li a1, 119; la a2, s_fs_0; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
-    /* Row 1: /etc/policy.json */
-    li a0, 50;  li a1, 141; la a2, s_fn_1; li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
-    li a0, 224; li a1, 141; la a2, s_fm_1; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
-    li a0, 304; li a1, 141; la a2, s_fs_1; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
-    /* Row 2: /var/log/agent.log */
-    li a0, 50;  li a1, 163; la a2, s_fn_2; li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
-    li a0, 224; li a1, 163; la a2, s_fm_2; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
-    li a0, 304; li a1, 163; la a2, s_fs_2; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
-    /* Row 3: /apps/hello.ditp */
-    li a0, 50;  li a1, 185; la a2, s_fn_3; li a3, 0xFFFDE68A; li a4, 1; call fb_puts_aa
-    li a0, 224; li a1, 185; la a2, s_fm_3; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
-    li a0, 304; li a1, 185; la a2, s_fs_3; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
-    /* Row 4: /dev/virtio-gpu */
-    li a0, 50;  li a1, 207; la a2, s_fn_4; li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
-    li a0, 224; li a1, 207; la a2, s_fm_4; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
-    li a0, 304; li a1, 207; la a2, s_fs_4; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
-    /* Row 5: /dev/virtio-input */
-    li a0, 50;  li a1, 229; la a2, s_fn_5; li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
-    li a0, 224; li a1, 229; la a2, s_fm_5; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
-    li a0, 304; li a1, 229; la a2, s_fs_5; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
+    /* Sidebar items with tiny colored Finder dots */
+    li a0, 44; li a1, 121; li a2, 3; li a3, 0xFF38BDF8; call fb_circle_aa
+    li a0, 52; li a1, 117; la a2, s_sb_0; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
+    li a0, 44; li a1, 143; li a2, 3; li a3, 0xFF4ADE80; call fb_circle_aa
+    li a0, 52; li a1, 139; la a2, s_sb_1; li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
+    li a0, 44; li a1, 165; li a2, 3; li a3, 0xFFFBBF24; call fb_circle_aa
+    li a0, 52; li a1, 161; la a2, s_sb_2; li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
+    li a0, 44; li a1, 187; li a2, 3; li a3, 0xFFC084FC; call fb_circle_aa
+    li a0, 52; li a1, 183; la a2, s_sb_3; li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
+    li a0, 44; li a1, 209; li a2, 3; li a3, 0xFF60A5FA; call fb_circle_aa
+    li a0, 52; li a1, 205; la a2, s_sb_4; li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
 
-    /* Quick-Look Preview Card (bottom of Files window) */
-    li a0, 42; li a1, 258; li a2, 356; li a3, 66; li a4, 12; li a5, 0xFF1E293B; li a6, 175; li a7, 0xFFFFFFFF
-    call fb_glass_rect
-    li a0, 54; li a1, 268; la a2, s_fp_hdr; li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
+    /* Sidebar Locations label at bottom */
+    li a0, 40; li a1, 250; la a2, s_sb_loc; li a3, 0xFF94A3B8; li a4, 1; call fb_puts_aa
+    li a0, 44; li a1, 276; li a2, 3; li a3, 0xFF22C55E; call fb_circle_aa
+    li a0, 52; li a1, 272; la a2, s_sb_disk; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
 
+    /* --- Right Finder List Header --- */
+    li a0, 152; li a1, 93;  la a2, s_fh_n; li a3, 0xFF94A3B8; li a4, 1; call fb_puts_aa
+    li a0, 326; li a1, 93;  la a2, s_fh_s; li a3, 0xFF94A3B8; li a4, 1; call fb_puts_aa
+    li a0, 144; li a1, 108; li a2, 256; li a3, 1; li a4, 0xFF334155; call fb_rect_fill
+
+    /* Filter dispatch by finder_cat */
+    la t0, finder_cat; lw t1, 0(t0)
+    li t2, 1; beq t1, t2, fc_boot
+    li t2, 2; beq t1, t2, fc_apps
+    li t2, 3; beq t1, t2, fc_cfg
+    li t2, 4; beq t1, t2, fc_dev
+
+fc_all:
+    /* Selected row highlight (0..6 max visible in All Files) */
     la t0, file_sel; lw t1, 0(t0)
+    li t2, 6; ble t1, t2, 50f; li t1, 6
+50: li t2, 20; mul t1, t1, t2; addi a1, t1, 113
+    li a0, 144; li a2, 256; li a3, 19; li a4, 6; li a5, 0xFF0284C7; li a6, 130; li a7, 0xFF7DD3FC
+    call fb_glass_rect
+
+    li a0, 154; li a1, 122; li a2, 3; li a3, 0xFF4ADE80; call fb_circle_aa
+    li a0, 164; li a1, 118; la a2, s_fn_0; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
+    li a0, 326; li a1, 118; la a2, s_fs_0; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+
+    li a0, 154; li a1, 142; li a2, 3; li a3, 0xFFC084FC; call fb_circle_aa
+    li a0, 164; li a1, 138; la a2, s_fn_1; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
+    li a0, 326; li a1, 138; la a2, s_fs_1; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+
+    li a0, 154; li a1, 162; li a2, 3; li a3, 0xFF94A3B8; call fb_circle_aa
+    li a0, 164; li a1, 158; la a2, s_fn_2; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
+    li a0, 326; li a1, 158; la a2, s_fs_2; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+
+    li a0, 154; li a1, 182; li a2, 3; li a3, 0xFFFBBF24; call fb_circle_aa
+    li a0, 164; li a1, 178; la a2, s_fn_3; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
+    li a0, 326; li a1, 178; la a2, s_fs_3; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+
+    li a0, 154; li a1, 202; li a2, 3; li a3, 0xFF60A5FA; call fb_circle_aa
+    li a0, 164; li a1, 198; la a2, s_fn_4; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
+    li a0, 326; li a1, 198; la a2, s_fs_4; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+
+    li a0, 154; li a1, 222; li a2, 3; li a3, 0xFF60A5FA; call fb_circle_aa
+    li a0, 164; li a1, 218; la a2, s_fn_5; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
+    li a0, 326; li a1, 218; la a2, s_fs_5; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+
+    /* Optional live user-created file row (user_files >= 1) */
+    la t0, user_files; lw t1, 0(t0)
+    beqz t1, fc_preview
+    li a0, 154; li a1, 242; li a2, 3; li a3, 0xFF38BDF8; call fb_circle_aa
+    li a0, 164; li a1, 238; la a2, s_fn_u; li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
+    li a0, 326; li a1, 238; la a2, s_fs_u; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+    j fc_preview
+
+fc_boot:
+    li a0, 144; li a1, 113; li a2, 256; li a3, 19; li a4, 6; li a5, 0xFF0284C7; li a6, 130; li a7, 0xFF7DD3FC
+    call fb_glass_rect
+    li a0, 154; li a1, 122; li a2, 3; li a3, 0xFF4ADE80; call fb_circle_aa
+    li a0, 164; li a1, 118; la a2, s_fn_0; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
+    li a0, 326; li a1, 118; la a2, s_fs_0; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+    j fc_preview
+
+fc_apps:
+    li a0, 144; li a1, 113; li a2, 256; li a3, 19; li a4, 6; li a5, 0xFF0284C7; li a6, 130; li a7, 0xFF7DD3FC
+    call fb_glass_rect
+    li a0, 154; li a1, 122; li a2, 3; li a3, 0xFFFBBF24; call fb_circle_aa
+    li a0, 164; li a1, 118; la a2, s_fn_3; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
+    li a0, 326; li a1, 118; la a2, s_fs_3; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+    j fc_preview
+
+fc_cfg:
+    li a0, 144; li a1, 113; li a2, 256; li a3, 19; li a4, 6; li a5, 0xFF0284C7; li a6, 130; li a7, 0xFF7DD3FC
+    call fb_glass_rect
+    li a0, 154; li a1, 122; li a2, 3; li a3, 0xFFC084FC; call fb_circle_aa
+    li a0, 164; li a1, 118; la a2, s_fn_1; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
+    li a0, 326; li a1, 118; la a2, s_fs_1; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+    li a0, 154; li a1, 142; li a2, 3; li a3, 0xFF94A3B8; call fb_circle_aa
+    li a0, 164; li a1, 138; la a2, s_fn_2; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
+    li a0, 326; li a1, 138; la a2, s_fs_2; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+    j fc_preview
+
+fc_dev:
+    li a0, 144; li a1, 113; li a2, 256; li a3, 19; li a4, 6; li a5, 0xFF0284C7; li a6, 130; li a7, 0xFF7DD3FC
+    call fb_glass_rect
+    li a0, 154; li a1, 122; li a2, 3; li a3, 0xFF60A5FA; call fb_circle_aa
+    li a0, 164; li a1, 118; la a2, s_fn_4; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
+    li a0, 326; li a1, 118; la a2, s_fs_4; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+    li a0, 154; li a1, 142; li a2, 3; li a3, 0xFF60A5FA; call fb_circle_aa
+    li a0, 164; li a1, 138; la a2, s_fn_5; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
+    li a0, 326; li a1, 138; la a2, s_fs_5; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+
+fc_preview:
+    /* --- Quick Look Preview Card (bottom-right of Finder) --- */
+    li a0, 144; li a1, 266; li a2, 256; li a3, 66; li a4, 10; li a5, 0xFF1E293B; li a6, 175; li a7, 0xFFFFFFFF
+    call fb_glass_rect
+    li a0, 154; li a1, 275; la a2, s_fp_hdr; li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
+
+    la t0, finder_cat; lw t4, 0(t0)
+    la t0, file_sel; lw t1, 0(t0)
+    li t2, 1; bne t4, t2, 48f; li t1, 0; j 49f
+48: li t2, 2; bne t4, t2, 47f; li t1, 3; j 49f
+47: li t2, 3; bne t4, t2, 45f; li t1, 1; j 49f
+45: li t2, 4; bne t4, t2, 49f; li t1, 4
+49:
     la a2, s_fp_0; la t3, s_fq_0
     li t2, 1; bne t1, t2, 41f; la a2, s_fp_1; la t3, s_fq_1; j 46f
 41: li t2, 2; bne t1, t2, 42f; la a2, s_fp_2; la t3, s_fq_2; j 46f
 42: li t2, 3; bne t1, t2, 43f; la a2, s_fp_3; la t3, s_fq_3; j 46f
 43: li t2, 4; bne t1, t2, 44f; la a2, s_fp_4; la t3, s_fq_4; j 46f
-44: li t2, 5; bne t1, t2, 46f; la a2, s_fp_5; la t3, s_fq_5
+44: li t2, 5; bne t1, t2, 51f; la a2, s_fp_5; la t3, s_fq_5; j 46f
+51: li t2, 6; bne t1, t2, 46f; la a2, s_fp_u; la t3, s_fq_u
 46:
     addi sp, sp, -4; sw t3, 0(sp)
-    li a0, 54; li a1, 287; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
+    li a0, 154; li a1, 293; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
     lw a2, 0(sp); addi sp, sp, 4
-    li a0, 54; li a1, 305; li a3, 0xFF94A3B8; li a4, 1; call fb_puts_aa
+    li a0, 154; li a1, 311; li a3, 0xFF94A3B8; li a4, 1; call fb_puts_aa
 
-    li a0, 44; li a1, 338; la a2, s_fl_ft; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+    /* Bottom Finder status bar */
+    li a0, 148; li a1, 344; la a2, s_fl_ft; li a3, 0xFF94A3B8; li a4, 1; call fb_puts_aa
     j dyn_done
 
 app_agent:
@@ -1378,7 +1555,7 @@ keymap_tbl:
 s_menu_l:      .asciz "DitOS v0.5.0   Files   Shell   Agent   Settings"
 s_menu_r:      .asciz "RV32  640x480  GPU+IN"
 s_term_title:  .asciz "DitOS Shell (virtio-input)"
-s_files_title: .asciz "DitOS Files (VFS Explorer)"
+s_files_title: .asciz "Finder — DitOS VFS"
 s_agent_title: .asciz "DitOS AI Agent Console"
 s_mon_title:   .asciz "DitOS System Monitor"
 s_notes_title: .asciz "DitOS Notes & Shortcuts"
@@ -1399,41 +1576,55 @@ s_r_read:      .asciz ">> [LIVE] AGENT ALLOW (READ -50)"
 s_r_safe:      .asciz ">> [LIVE] POLICY SAFE (ACTIVE)"
 s_r_test:      .asciz ">> [LIVE] 646/646 assertions PASS"
 
-s_fh_n:        .asciz "NAME"
-s_fh_m:        .asciz "MODE"
-s_fh_s:        .asciz "SIZE"
-s_fn_0:        .asciz "/boot/ditos-gfx.elf"
+s_fb_new:      .asciz "+ New"
+s_fb_del:      .asciz "Del"
+s_sb_hdr:      .asciz "Favorites"
+s_sb_0:        .asciz "All Files"
+s_sb_1:        .asciz "Boot"
+s_sb_2:        .asciz "Apps"
+s_sb_3:        .asciz "Config"
+s_sb_4:        .asciz "Devices"
+s_sb_loc:      .asciz "Locations"
+s_sb_disk:     .asciz "DitOS VFS"
+s_fh_n:        .asciz "Name"
+s_fh_m:        .asciz "Mode"
+s_fh_s:        .asciz "Size"
+s_fn_0:        .asciz "ditos-gfx.elf"
 s_fm_0:        .asciz "r-xr"
-s_fs_0:        .asciz "129 KB"
-s_fn_1:        .asciz "/etc/policy.json"
+s_fs_0:        .asciz "132 KB"
+s_fn_1:        .asciz "policy.json"
 s_fm_1:        .asciz "rw-r"
 s_fs_1:        .asciz "1 KB"
-s_fn_2:        .asciz "/var/log/agent.log"
+s_fn_2:        .asciz "agent.log"
 s_fm_2:        .asciz "rw-r"
 s_fs_2:        .asciz "4 KB"
-s_fn_3:        .asciz "/apps/hello.ditp"
+s_fn_3:        .asciz "hello.ditp"
 s_fm_3:        .asciz "r-xr"
 s_fs_3:        .asciz "8 KB"
-s_fn_4:        .asciz "/dev/virtio-gpu"
+s_fn_4:        .asciz "virtio-gpu"
 s_fm_4:        .asciz "rw--"
 s_fs_4:        .asciz "MMIO"
-s_fn_5:        .asciz "/dev/virtio-input"
+s_fn_5:        .asciz "virtio-input"
 s_fm_5:        .asciz "r---"
 s_fs_5:        .asciz "MMIO"
-s_fp_hdr:      .asciz "Quick Look Preview"
-s_fp_0:        .asciz "ELF32 RISC-V bare-metal GUI kernel (zero Linux)"
-s_fq_0:        .asciz "FreeSans AA font + 6x iOS vector Dock icons"
-s_fp_1:        .asciz "{\"mode\":\"assist\",\"budget\":1000,\"fail_open\":true}"
-s_fq_1:        .asciz "Kernel agent policy config (validated JSON)"
-s_fp_2:        .asciz "[ok] READ tier ALLOW (-50) | SYS tier DENY"
-s_fq_2:        .asciz "Append-only capability IPC audit log"
-s_fp_3:        .asciz "Magic: DITP v1 (0x44495450) | Effects: @i @n"
-s_fq_3:        .asciz "Proof-carrying pure-Dit app package"
-s_fp_4:        .asciz "VirtIO-GPU v2 | 640x480 B8G8R8A8_UNORM"
-s_fq_4:        .asciz "Active scanout framebuffer @ 0x80400000"
-s_fp_5:        .asciz "VirtIO-Input v2 | Keyboard + Absolute Tablet"
-s_fq_5:        .asciz "Event queue polling active (evdev keymap)"
-s_fl_ft:       .asciz "6 items  |  Click row or type j/k to browse"
+s_fn_u:        .asciz "note_new.txt"
+s_fs_u:        .asciz "0 KB"
+s_fp_hdr:      .asciz "Quick Look"
+s_fp_0:        .asciz "ELF32 RV32 bare-metal GUI kernel"
+s_fq_0:        .asciz "/boot | FreeSans AA + iOS Dock"
+s_fp_1:        .asciz "{\"mode\":\"assist\",\"budget\":1000}"
+s_fq_1:        .asciz "/etc | Validated agent policy"
+s_fp_2:        .asciz "[ok] READ ALLOW | SYS DENY"
+s_fq_2:        .asciz "/var/log | IPC audit log"
+s_fp_3:        .asciz "Magic: DITP v1 (0x44495450)"
+s_fq_3:        .asciz "/apps | Proof-carrying app"
+s_fp_4:        .asciz "VirtIO-GPU v2 | 640x480 BGRA"
+s_fq_4:        .asciz "/dev | Scanout @ 0x80400000"
+s_fp_5:        .asciz "VirtIO-Input v2 | KB + Tablet"
+s_fq_5:        .asciz "/dev | Event queue active"
+s_fp_u:        .asciz "New user file created in VFS"
+s_fq_u:        .asciz "Click Del or type 'd' to remove"
+s_fl_ft:       .asciz "1..5 filter | j/k sel | w new | d del"
 
 s_ag_hdr:      .asciz "DitAI Guarded Kernel Policy"
 s_ag_1:        .asciz "Tier: READONLY -> ALLOW (-50)"
@@ -1500,6 +1691,8 @@ dirty_flag:    .word 0
 cmd_status:    .word 0
 active_app:    .word 0
 file_sel:      .word 0
+finder_cat:    .word 0
+user_files:    .word 0
 theme_id:      .word 0
 click_count:   .word 0
 term_len:      .word 0
