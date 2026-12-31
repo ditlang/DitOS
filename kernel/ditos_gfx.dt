@@ -5,8 +5,14 @@
 # f1: pack_rgb(r, g, b) -> 0xFF000000 | (r << 16) | (g << 8) | b
 f1 iii>i + + + #-16777216 * 0 #65536 * 1 #256 2
 
-# f2: wall_px(x, y, w, h) -> vibrant iOS/macOS-inspired mesh gradient pixel
+# f2: wall_px_sunset(x, y, w, h) -> vibrant indigo/cyan/magenta mesh gradient
 f2 iiii>i c1 + #28 / * 0 #140 2 + #36 / * 1 #110 3 + #118 / * - 2 0 #120 2
+
+# f3: wall_px_ocean(x, y, w, h) -> deep cyan/teal/cobalt mesh gradient
+f3 iiii>i c1 + #12 / * 0 #36 2 + #64 / * 1 #108 3 + #108 / * - 2 0 #120 2
+
+# f4: wall_px_midnight(x, y, w, h) -> dark slate/emerald/violet mesh gradient
+f4 iiii>i c1 + #14 / * 0 #44 2 + #20 / * 1 #58 3 + #38 / * - 2 0 #64 2
 
 # f0: render_pixel(x, y, w, h) -> default entry point (delegates to f2)
 f0 iiii>i c2 0 1 2 3

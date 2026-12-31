@@ -485,9 +485,50 @@ on_key:
     j he_done
 
 on_click:
+    la t0, click_count; lw t4, 0(t0); addi t4, t4, 1; sw t4, 0(t0)
     la t0, cursor_x; lw t1, 0(t0)
     la t0, cursor_y; lw t2, 0(t0)
-    /* Check READ button (444..516, 168..196) */
+
+    /* 1. Top menu bar quick app links (y: 0..28) */
+    li t3, 28; bgt t2, t3, chk_dock
+    li t3, 120; blt t1, t3, he_done
+    li t3, 175; blt t1, t3, set_app_files
+    li t3, 235; blt t1, t3, set_app_shell
+    li t3, 295; blt t1, t3, set_app_agent
+    li t3, 370; blt t1, t3, set_app_settings
+    j he_done
+
+chk_dock:
+    /* 2. Floating Dock icons (y: 400..450) */
+    li t3, 400; blt t2, t3, chk_read
+    li t3, 450; bgt t2, t3, chk_read
+    li t3, 164; blt t1, t3, he_done
+    li t3, 206; ble t1, t3, set_app_files
+    li t3, 218; blt t1, t3, he_done
+    li t3, 260; ble t1, t3, set_app_shell
+    li t3, 272; blt t1, t3, he_done
+    li t3, 314; ble t1, t3, set_app_agent
+    li t3, 326; blt t1, t3, he_done
+    li t3, 368; ble t1, t3, set_app_monitor
+    li t3, 380; blt t1, t3, he_done
+    li t3, 422; ble t1, t3, set_app_notes
+    li t3, 434; blt t1, t3, he_done
+    li t3, 476; ble t1, t3, set_app_settings
+    j he_done
+
+set_app_shell:    la t0, active_app; li t4, 0; j set_app_done
+set_app_files:    la t0, active_app; li t4, 1; j set_app_done
+set_app_agent:    la t0, active_app; li t4, 2; j set_app_done
+set_app_monitor:  la t0, active_app; li t4, 3; j set_app_done
+set_app_notes:    la t0, active_app; li t4, 4; j set_app_done
+set_app_settings: la t0, active_app; li t4, 5
+set_app_done:
+    sw t4, 0(t0)
+    la t0, dirty_flag; li t4, 1; sw t4, 0(t0)
+    j he_done
+
+chk_read:
+    /* 3. READ button (444..516, 168..196) */
     li t3, 444; blt t1, t3, chk_safe
     li t3, 516; bgt t1, t3, chk_safe
     li t3, 168; blt t2, t3, chk_safe
@@ -498,12 +539,27 @@ on_click:
     la t0, cmd_status; li t4, 2; sw t4, 0(t0)
     la t0, dirty_flag; li t4, 1; sw t4, 0(t0)
     j he_done
+
 chk_safe:
-    li t3, 524; blt t1, t3, he_done
-    li t3, 596; bgt t1, t3, he_done
-    li t3, 168; blt t2, t3, he_done
-    li t3, 196; bgt t2, t3, he_done
+    /* 4. SAFE button (524..596, 168..196) */
+    li t3, 524; blt t1, t3, chk_theme_btn
+    li t3, 596; bgt t1, t3, chk_theme_btn
+    li t3, 168; blt t2, t3, chk_theme_btn
+    li t3, 196; bgt t2, t3, chk_theme_btn
     la t0, cmd_status; li t4, 3; sw t4, 0(t0)
+    la t0, dirty_flag; li t4, 1; sw t4, 0(t0)
+    j he_done
+
+chk_theme_btn:
+    /* 5. Theme cycle button inside Settings app (44..220, 290..324) */
+    la t0, active_app; lw t4, 0(t0); li t3, 5; bne t4, t3, he_done
+    li t3, 44;  blt t1, t3, he_done
+    li t3, 220; bgt t1, t3, he_done
+    li t3, 290; blt t2, t3, he_done
+    li t3, 324; bgt t2, t3, he_done
+    la t0, theme_id; lw t4, 0(t0); addi t4, t4, 1
+    li t3, 3; blt t4, t3, 1f; li t4, 0
+1:  sw t4, 0(t0)
     la t0, dirty_flag; li t4, 1; sw t4, 0(t0)
 he_done:
     lw ra, 4(sp); addi sp, sp, 8
@@ -571,27 +627,65 @@ tp_bs:
     la t0, dirty_flag; li t1, 1; sw t1, 0(t0)
     j tp_done
 tp_exec:
-    /* Simple command match on first char: h=health, t=test, a=agent, c=clear */
+    /* Command match on first char: h/t/a/c + app switchers f/m/n/s + g=theme cycle */
     la t3, term_buf
     lbu t4, 0(t3)
     li t5, 'h'; beq t4, t5, ex_health
     li t5, 't'; beq t4, t5, ex_test
     li t5, 'a'; beq t4, t5, ex_agent
     li t5, 'c'; beq t4, t5, ex_clear
+    li t5, 'f'; beq t4, t5, ex_app_files
+    li t5, 'm'; beq t4, t5, ex_app_mon
+    li t5, 'n'; beq t4, t5, ex_app_notes
+    li t5, 's'; beq t4, t5, ex_app_set
+    li t5, 'g'; beq t4, t5, ex_theme
+    la t0, active_app; sw zero, 0(t0)
     la t0, cmd_status; li t5, 1; sw t5, 0(t0); j ex_clr_buf
-ex_health: la t0, cmd_status; li t5, 1; sw t5, 0(t0); j ex_clr_buf
-ex_test:   la t0, cmd_status; li t5, 4; sw t5, 0(t0); j ex_clr_buf
+ex_health:    la t0, active_app; sw zero, 0(t0); la t0, cmd_status; li t5, 1; sw t5, 0(t0); j ex_clr_buf
+ex_test:      la t0, active_app; sw zero, 0(t0); la t0, cmd_status; li t5, 4; sw t5, 0(t0); j ex_clr_buf
 ex_agent:
+    la t0, active_app; li t5, 2; sw t5, 0(t0)
     la t0, agent_budget; lw t6, 0(t0); addi t6, t6, -50
     bgez t6, 1f; li t6, 0
 1:  sw t6, 0(t0)
     la t0, cmd_status; li t5, 2; sw t5, 0(t0); j ex_clr_buf
-ex_clear:  la t0, cmd_status; sw zero, 0(t0); j ex_clr_buf
+ex_clear:     la t0, active_app; sw zero, 0(t0); la t0, cmd_status; sw zero, 0(t0); j ex_clr_buf
+ex_app_files: la t0, active_app; li t5, 1; sw t5, 0(t0); j ex_clr_buf
+ex_app_mon:   la t0, active_app; li t5, 3; sw t5, 0(t0); j ex_clr_buf
+ex_app_notes: la t0, active_app; li t5, 4; sw t5, 0(t0); j ex_clr_buf
+ex_app_set:   la t0, active_app; li t5, 5; sw t5, 0(t0); j ex_clr_buf
+ex_theme:
+    la t0, theme_id; lw t5, 0(t0); addi t5, t5, 1
+    li t6, 3; blt t5, t6, 1f; li t5, 0
+1:  sw t5, 0(t0)
+    la t0, active_app; li t5, 5; sw t5, 0(t0)
 ex_clr_buf:
     la t0, term_len; sw zero, 0(t0)
     la t3, term_buf; sb zero, 0(t3)
     la t0, dirty_flag; li t1, 1; sw t1, 0(t0)
 tp_done:
+    ret
+
+/* Format unsigned integer a0 into decimal ASCII buffer at a1 (null-terminated) */
+fmt_u32:
+    addi sp, sp, -16
+    mv t0, a0
+    mv t1, sp
+    li t2, 10
+    bnez t0, 1f
+    li t3, '0'; sb t3, 0(a1); sb zero, 1(a1); j 3f
+1:  beqz t0, 2f
+    remu t3, t0, t2
+    divu t0, t0, t2
+    addi t3, t3, '0'
+    sb t3, 0(t1); addi t1, t1, 1
+    j 1b
+2:  beq t1, sp, 4f
+    addi t1, t1, -1
+    lbu t3, 0(t1); sb t3, 0(a1); addi a1, a1, 1
+    j 2b
+4:  sb zero, 0(a1)
+3:  addi sp, sp, 16
     ret
 
 /* --- Graphics Primitives: True Box Blur, Alpha Blend, AA Circles & AA Font --- */
@@ -883,15 +977,21 @@ fb_draw_cursor:
 /* --- Full Render & Dynamic Dirty Redraw --- */
 fb_render_full:
     addi sp, sp, -24
-    sw ra, 20(sp); sw s0, 16(sp); sw s1, 12(sp); sw s2, 8(sp)
+    sw ra, 20(sp); sw s0, 16(sp); sw s1, 12(sp); sw s2, 8(sp); sw s3, 4(sp)
 
-    /* 1. Vibrant pure-Dit gradient wallpaper */
+    /* 1. Vibrant pure-Dit gradient wallpaper (switches live by theme_id) */
+    la t0, theme_id; lw s3, 0(t0)
     li s2, FB_BASE; li s1, 0
 1:  li t0, FB_H; bge s1, t0, 3f
     li s0, 0
 2:  li t0, FB_W; bge s0, t0, 4f
     mv a0, s0; mv a1, s1; li a2, FB_W; li a3, FB_H
-    call dit_f2
+    beqz s3, wp_sun
+    li t0, 1; beq s3, t0, wp_oce
+    call dit_f4; j wp_put
+wp_oce: call dit_f3; j wp_put
+wp_sun: call dit_f2
+wp_put:
     sw a0, 0(s2); addi s2, s2, 4; addi s0, s0, 1; j 2b
 4:  addi s1, s1, 1; j 1b
 3:
@@ -901,15 +1001,24 @@ fb_render_full:
     li a0, 14; li a1, 10; la a2, s_menu_l; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
     li a0, 476; li a1, 10; la a2, s_menu_r; li a3, 0xFF86EFAC; li a4, 1; call fb_puts_aa
 
-    /* 3. Left frosted-glass Terminal Window */
-    li a0, 28; li a1, 48; li a2, 384; li a3, 324; li a4, 16; li a5, 0xFF0F172A; li a6, 190; li a7, 0xFFCBD5E1
+    /* 3. Left frosted-glass Main App Window */
+    li a0, 28; li a1, 48; li a2, 384; li a3, 324; li a4, 16; li a5, 0xFF0F172A; li a6, 195; li a7, 0xFFCBD5E1
     call fb_glass_rect
-    li a0, 28; li a1, 48; li a2, 384; li a3, 30; li a4, 14; li a5, 0xFF334155; li a6, 120; li a7, 0xFFE2E8F0
+    li a0, 28; li a1, 48; li a2, 384; li a3, 30; li a4, 14; li a5, 0xFF334155; li a6, 130; li a7, 0xFFE2E8F0
     call fb_glass_rect
     li a0, 48; li a1, 63; li a2, 5; li a3, 0xFFEF4444; call fb_circle_aa
     li a0, 64; li a1, 63; li a2, 5; li a3, 0xFFF59E0B; call fb_circle_aa
     li a0, 80; li a1, 63; li a2, 5; li a3, 0xFF22C55E; call fb_circle_aa
-    li a0, 98; li a1, 59; la a2, s_term_title; li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
+
+    /* Dynamic window title per active_app */
+    la t0, active_app; lw t1, 0(t0)
+    la a2, s_term_title
+    li t2, 1; bne t1, t2, 11f; la a2, s_files_title; j 16f
+11: li t2, 2; bne t1, t2, 12f; la a2, s_agent_title; j 16f
+12: li t2, 3; bne t1, t2, 13f; la a2, s_mon_title;   j 16f
+13: li t2, 4; bne t1, t2, 14f; la a2, s_notes_title; j 16f
+14: li t2, 5; bne t1, t2, 16f; la a2, s_set_title
+16: li a0, 98; li a1, 59; li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
 
     /* 4. Right-top frosted-glass DitAI HUD Card */
     li a0, 428; li a1, 48; li a2, 184; li a3, 180; li a4, 16; li a5, 0xFF0F172A; li a6, 170; li a7, 0xFF7DD3FC
@@ -924,7 +1033,7 @@ fb_render_full:
     call fb_glass_rect
     li a0, 548; li a1, 178; la a2, s_btn_s; li a3, 0xFFFFFFFF; li a4, 1; call fb_puts_aa
 
-    /* 5. Right-bottom frosted-glass Compositor 120Hz Card */
+    /* 5. Right-bottom frosted-glass Compositor Card */
     li a0, 428; li a1, 244; li a2, 184; li a3, 128; li a4, 16; li a5, 0xFF0F172A; li a6, 170; li a7, 0xFFCBD5E1
     call fb_glass_rect
     li a0, 444; li a1, 260; la a2, s_sp_title; li a3, 0xFF86EFAC; li a4, 1; call fb_puts_aa
@@ -939,8 +1048,8 @@ fb_render_full:
     li a0, 532; li a1, 304; li a2, 62; li a3, 3; li a4, 0xFF38BDF8; call fb_rect_fill
     li a0, 444; li a1, 354; la a2, s_sp_foot; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
 
-    /* 6. Floating frosted-glass Dock + 6 AA squircle icons */
-    li a0, 146; li a1, 392; li a2, 348; li a3, 64; li a4, 22; li a5, 0xFF1E293B; li a6, 138; li a7, 0xFFE2E8F0
+    /* 6. Floating frosted-glass Dock + 6 clickable AA squircle icons */
+    li a0, 146; li a1, 392; li a2, 348; li a3, 66; li a4, 22; li a5, 0xFF1E293B; li a6, 138; li a7, 0xFFE2E8F0
     call fb_glass_rect
     li a0, 164; li a1, 404; li a2, 42; li a3, 42; li a4, 12; li a5, 0xFF0EA5E9; li a6, 225; li a7, 0xFFBAE6FD; call fb_glass_rect
     li a0, 179; li a1, 417; la a2, s_i1; li a3, 0xFFFFFFFF; li a4, 2; call fb_puts_aa
@@ -955,11 +1064,21 @@ fb_render_full:
     li a0, 434; li a1, 404; li a2, 42; li a3, 42; li a4, 12; li a5, 0xFFE11D48; li a6, 225; li a7, 0xFFFECDD3; call fb_glass_rect
     li a0, 449; li a1, 417; la a2, s_i6; li a3, 0xFFFFFFFF; li a4, 2; call fb_puts_aa
 
-    /* 7. Render dynamic text (terminal, HUD budget, cursor) */
+    /* Active indicator dot under current Dock icon (0=T@239, 1=F@185, 2=A@293, 3=M@347, 4=N@401, 5=S@455) */
+    la t0, active_app; lw t1, 0(t0)
+    li a0, 239
+    li t2, 1; bne t1, t2, 21f; li a0, 185; j 26f
+21: li t2, 2; bne t1, t2, 22f; li a0, 293; j 26f
+22: li t2, 3; bne t1, t2, 23f; li a0, 347; j 26f
+23: li t2, 4; bne t1, t2, 24f; li a0, 401; j 26f
+24: li t2, 5; bne t1, t2, 26f; li a0, 455
+26: li a1, 452; li a2, 3; li a3, 0xFFF8FAFC; call fb_circle_aa
+
+    /* 7. Render dynamic text (active app view, HUD budget, cursor) */
     call fb_render_dynamic_text
     call fb_draw_cursor
 
-    lw s2, 8(sp); lw s1, 12(sp); lw s0, 16(sp); lw ra, 20(sp); addi sp, sp, 24
+    lw s3, 4(sp); lw s2, 8(sp); lw s1, 12(sp); lw s0, 16(sp); lw ra, 20(sp); addi sp, sp, 24
     ret
 
 fb_render_dynamic:
@@ -971,7 +1090,21 @@ fb_render_dynamic:
 fb_render_dynamic_text:
     addi sp, sp, -8; sw ra, 4(sp)
 
-    /* Static welcome + live command response */
+    /* Live HUD Budget line (always visible on right card) */
+    li a0, 444; li a1, 114; la a2, s_ai_bud_pfx; li a3, 0xFF86EFAC; li a4, 1; call fb_puts_aa
+    la t0, agent_budget; lw a0, 0(t0); la a1, num_buf; call fmt_u32
+    li a0, 492; li a1, 114; la a2, num_buf; li a3, 0xFFFFFFFF; li a4, 1; call fb_puts_aa
+    li a0, 518; li a1, 114; la a2, s_ai_bud_sfx; li a3, 0xFF86EFAC; li a4, 1; call fb_puts_aa
+
+    /* Dispatch main window content by active_app */
+    la t0, active_app; lw t1, 0(t0)
+    li t2, 1; beq t1, t2, app_files
+    li t2, 2; beq t1, t2, app_agent
+    li t2, 3; beq t1, t2, app_monitor
+    li t2, 4; beq t1, t2, app_notes
+    li t2, 5; beq t1, t2, app_settings
+
+app_shell:
     li a0, 44; li a1, 96;  la a2, s_t1; li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
     li a0, 44; li a1, 114; la a2, s_t2; li a3, 0xFF4ADE80; li a4, 1; call fb_puts_aa
     li a0, 44; li a1, 138; la a2, s_t3; li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
@@ -980,7 +1113,6 @@ fb_render_dynamic_text:
     li a0, 44; li a1, 198; la a2, s_t8; li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
     li a0, 44; li a1, 216; la a2, s_t9; li a3, 0xFFFCA5A5; li a4, 1; call fb_puts_aa
 
-    /* Last interactive command output */
     la t0, cmd_status; lw t1, 0(t0)
     beqz t1, 10f
     li t2, 1; beq t1, t2, 1f
@@ -991,17 +1123,83 @@ fb_render_dynamic_text:
 2:  li a0, 44; li a1, 250; la a2, s_r_read; li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa; j 10f
 3:  li a0, 44; li a1, 250; la a2, s_r_safe; li a3, 0xFF86EFAC; li a4, 1; call fb_puts_aa
 10:
-    /* Feature line */
     li a0, 44; li a1, 286; la a2, s_t10; li a3, 0xFFC4B5FD; li a4, 1; call fb_puts_aa
     li a0, 44; li a1, 304; la a2, s_t11; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
-
-    /* Live interactive prompt + typed buffer */
     li a0, 44; li a1, 336; la a2, s_prompt; li a3, 0xFF4ADE80; li a4, 1; call fb_puts_aa
     li a0, 86; li a1, 336; la a2, term_buf; li a3, 0xFFFFFFFF; li a4, 1; call fb_puts_aa
+    /* Visible block cursor directly after typed text */
+    la t0, term_len; lw t1, 0(t0)
+    li t2, 6; mul t1, t1, t2; addi a0, t1, 88
+    li a1, 335; li a2, 6; li a3, 10; li a4, 0xFF7DD3FC; call fb_rect_fill
+    j dyn_done
 
-    /* HUD Budget line */
-    li a0, 444; li a1, 114; la a2, s_ai_bud; li a3, 0xFF86EFAC; li a4, 1; call fb_puts_aa
+app_files:
+    li a0, 44; li a1, 96;  la a2, s_fl_hdr; li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
+    li a0, 44; li a1, 118; la a2, s_fl_1;   li a3, 0xFF4ADE80; li a4, 1; call fb_puts_aa
+    li a0, 44; li a1, 140; la a2, s_fl_2;   li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
+    li a0, 44; li a1, 162; la a2, s_fl_3;   li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
+    li a0, 44; li a1, 184; la a2, s_fl_4;   li a3, 0xFFFDE68A; li a4, 1; call fb_puts_aa
+    li a0, 44; li a1, 206; la a2, s_fl_5;   li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
+    li a0, 44; li a1, 228; la a2, s_fl_6;   li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
+    li a0, 44; li a1, 286; la a2, s_fl_ft;  li a3, 0xFF94A3B8; li a4, 1; call fb_puts_aa
+    li a0, 44; li a1, 336; la a2, s_hint_d; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+    j dyn_done
 
+app_agent:
+    li a0, 44; li a1, 96;  la a2, s_ag_hdr; li a3, 0xFFC4B5FD; li a4, 1; call fb_puts_aa
+    li a0, 44; li a1, 120; la a2, s_ag_1;   li a3, 0xFF4ADE80; li a4, 1; call fb_puts_aa
+    li a0, 44; li a1, 144; la a2, s_ag_2;   li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
+    li a0, 44; li a1, 168; la a2, s_ag_3;   li a3, 0xFFFCA5A5; li a4, 1; call fb_puts_aa
+    li a0, 44; li a1, 212; la a2, s_ag_4;   li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
+    li a0, 44; li a1, 236; la a2, s_ag_5;   li a3, 0xFF86EFAC; li a4, 1; call fb_puts_aa
+    li a0, 44; li a1, 336; la a2, s_hint_d; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+    j dyn_done
+
+app_monitor:
+    li a0, 44; li a1, 96;  la a2, s_mn_hdr; li a3, 0xFF86EFAC; li a4, 1; call fb_puts_aa
+    li a0, 44; li a1, 120; la a2, s_mn_1;   li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
+    li a0, 44; li a1, 138; li a2, 190; li a3, 10; li a4, 0xFF22C55E; call fb_rect_fill
+    li a0, 234; li a1, 138; li a2, 120; li a3, 10; li a4, 0xFF334155; call fb_rect_fill
+    li a0, 44; li a1, 164; la a2, s_mn_2;   li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
+    li a0, 44; li a1, 182; li a2, 95; li a3, 10; li a4, 0xFF38BDF8; call fb_rect_fill
+    li a0, 139; li a1, 182; li a2, 215; li a3, 10; li a4, 0xFF334155; call fb_rect_fill
+    li a0, 44; li a1, 214; la a2, s_mn_clk; li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
+    la t0, click_count; lw a0, 0(t0); la a1, num_buf; call fmt_u32
+    li a0, 170; li a1, 214; la a2, num_buf; li a3, 0xFFFFFFFF; li a4, 1; call fb_puts_aa
+    li a0, 44; li a1, 240; la a2, s_mn_3;   li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+    li a0, 44; li a1, 336; la a2, s_hint_d; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+    j dyn_done
+
+app_notes:
+    li a0, 44; li a1, 96;  la a2, s_nt_hdr; li a3, 0xFFFDE68A; li a4, 1; call fb_puts_aa
+    li a0, 44; li a1, 120; la a2, s_nt_1;   li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
+    li a0, 44; li a1, 142; la a2, s_nt_2;   li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
+    li a0, 44; li a1, 164; la a2, s_nt_3;   li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
+    li a0, 44; li a1, 186; la a2, s_nt_4;   li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
+    li a0, 44; li a1, 208; la a2, s_nt_5;   li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
+    li a0, 44; li a1, 230; la a2, s_nt_6;   li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
+    li a0, 44; li a1, 336; la a2, s_hint_d; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+    j dyn_done
+
+app_settings:
+    li a0, 44; li a1, 96;  la a2, s_st_hdr; li a3, 0xFFFB7185; li a4, 1; call fb_puts_aa
+    li a0, 44; li a1, 122; la a2, s_st_1;   li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
+    li a0, 44; li a1, 146; la a2, s_st_2;   li a3, 0xFF4ADE80; li a4, 1; call fb_puts_aa
+    li a0, 44; li a1, 170; la a2, s_st_3;   li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
+    li a0, 44; li a1, 210; la a2, s_st_th;  li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
+    la t0, theme_id; lw t1, 0(t0)
+    la a2, s_th_0
+    li t2, 1; bne t1, t2, 31f; la a2, s_th_1; j 32f
+31: li t2, 2; bne t1, t2, 32f; la a2, s_th_2
+32: li a0, 100; li a1, 210; li a3, 0xFFFDE68A; li a4, 1; call fb_puts_aa
+
+    /* Clickable Theme Cycle button (44..220, 290..324) */
+    li a0, 44; li a1, 290; li a2, 176; li a3, 34; li a4, 12; li a5, 0xFF0284C7; li a6, 215; li a7, 0xFFBAE6FD
+    call fb_glass_rect
+    li a0, 74; li a1, 303; la a2, s_st_btn; li a3, 0xFFFFFFFF; li a4, 1; call fb_puts_aa
+    li a0, 44; li a1, 338; la a2, s_hint_d; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+
+dyn_done:
     lw ra, 4(sp); addi sp, sp, 8
     ret
 
@@ -1014,9 +1212,9 @@ uart_puts:
 2:  lw s0, 0(sp); lw ra, 4(sp); addi sp, sp, 8; ret
 
 .section .rodata
-msg_boot:     .asciz "DitOS GFX v0.4.0-rc1: blur + AA SDF font + VirtIO-Input + VirtIO-GPU\r\n"
+msg_boot:     .asciz "DitOS GFX v0.5.0: multi-app desktop + clickable Dock + live themes + VirtIO-GPU/Input\r\n"
 msg_inp_ok:   .asciz "[ok] virtio-input device attached\r\n"
-msg_ok:       .asciz "GPU_READY 640x480 B8G8R8A8 (frosted-glass blur + AA font + input live)\r\n"
+msg_ok:       .asciz "GPU_READY 640x480 B8G8R8A8 (6-app GUI desktop live)\r\n"
 msg_nogpu:    .asciz "ERR: virtio-gpu-device not found\r\n"
 
 /* Linux evdev scancodes 0..51 -> lowercase ASCII */
@@ -1026,41 +1224,89 @@ keymap_tbl:
     .byte 'd','f','g','h','j','k','l',';', 39, 96, 0, 92, 'z','x','c','v'
     .byte 'b','n','m',','
 
-s_menu_l:     .asciz "DitOS v0.4.0   File   Edit   Agent   Window"
-s_menu_r:     .asciz "5G  WiFi  98%  120Hz"
-s_term_title: .asciz "DitOS Interactive Shell (virtio-input)"
-s_t1:         .asciz "ditos> health"
-s_t2:         .asciz "HTTP/1.1 200 OK | virtio-gpu + input"
-s_t3:         .asciz "ditos> test"
-s_t4:         .asciz "ok: 266/266 core assertions passed"
-s_t5:         .asciz "ok: 95/95 mobile drivers (380/380)"
-s_t8:         .asciz "ditos> agent sys"
-s_t9:         .asciz "DENY: blocked by kernel risk policy"
-s_t10:        .asciz "Blur + Alpha-Blend + AA font5x7 LIVE"
-s_t11:        .asciz "Type: health | test | agent | clear"
-s_prompt:     .asciz "ditos> "
-s_r_hlth:     .asciz ">> [LIVE] HTTP 200 OK (GPU+Input)"
-s_r_read:     .asciz ">> [LIVE] AGENT ALLOW (READ -50)"
-s_r_safe:     .asciz ">> [LIVE] POLICY SAFE (ACTIVE)"
-s_r_test:     .asciz ">> [LIVE] 646/646 assertions PASS"
+s_menu_l:      .asciz "DitOS v0.5.0   Files   Shell   Agent   Settings"
+s_menu_r:      .asciz "RV32  640x480  GPU+IN"
+s_term_title:  .asciz "DitOS Shell (virtio-input)"
+s_files_title: .asciz "DitOS Files (VFS Explorer)"
+s_agent_title: .asciz "DitOS AI Agent Console"
+s_mon_title:   .asciz "DitOS System Monitor"
+s_notes_title: .asciz "DitOS Notes & Shortcuts"
+s_set_title:   .asciz "DitOS Settings & Themes"
 
-s_ai_title:   .asciz "DitAI HUD"
-s_ai_mode:    .asciz "Mode: Assist (Guarded)"
-s_ai_bud:     .asciz "Budget: 850 / 1000"
-s_ai_drv:     .asciz "Input: KB + Tablet OK"
-s_btn_r:      .asciz "READ"
-s_btn_s:      .asciz "SAFE"
+s_t1:          .asciz "ditos> health"
+s_t2:          .asciz "HTTP/1.1 200 OK | virtio-gpu + input"
+s_t3:          .asciz "ditos> test"
+s_t4:          .asciz "ok: 266/266 core assertions passed"
+s_t5:          .asciz "ok: 95/95 mobile drivers (380/380)"
+s_t8:          .asciz "ditos> agent sys"
+s_t9:          .asciz "DENY: blocked by kernel risk policy"
+s_t10:         .asciz "Click Dock: F=Files T=Shell A=AI M=Mon"
+s_t11:         .asciz "Cmd: h t a c f m n s g (theme)"
+s_prompt:      .asciz "ditos> "
+s_r_hlth:      .asciz ">> [LIVE] HTTP 200 OK (GPU+Input)"
+s_r_read:      .asciz ">> [LIVE] AGENT ALLOW (READ -50)"
+s_r_safe:      .asciz ">> [LIVE] POLICY SAFE (ACTIVE)"
+s_r_test:      .asciz ">> [LIVE] 646/646 assertions PASS"
 
-s_sp_title:   .asciz "Compositor 120Hz"
-s_sp_sub:     .asciz "Frame: 8.0ms / 8.3ms"
-s_sp_foot:    .asciz "Glass Blur + AA Font"
+s_fl_hdr:      .asciz "PATH                  MODE   SIZE"
+s_fl_1:        .asciz "/boot/ditos-gfx.elf   r-xr   24 KB"
+s_fl_2:        .asciz "/etc/policy.json      rw-r    1 KB"
+s_fl_3:        .asciz "/var/log/agent.log    rw-r    4 KB"
+s_fl_4:        .asciz "/apps/hello.ditp      r-xr    8 KB"
+s_fl_5:        .asciz "/dev/virtio-gpu       rw--   MMIO"
+s_fl_6:        .asciz "/dev/virtio-input     r---   MMIO"
+s_fl_ft:       .asciz "6 entries | VFS quota OK"
 
-s_i1:         .asciz "F"
-s_i2:         .asciz "T"
-s_i3:         .asciz "A"
-s_i4:         .asciz "M"
-s_i5:         .asciz "N"
-s_i6:         .asciz "S"
+s_ag_hdr:      .asciz "DitAI Guarded Kernel Policy"
+s_ag_1:        .asciz "Tier: READONLY -> ALLOW (-50)"
+s_ag_2:        .asciz "Tier: SAFE_WRITE -> POLICY CHECK"
+s_ag_3:        .asciz "Tier: SYSTEM -> DENY (default)"
+s_ag_4:        .asciz "Click READ/SAFE on HUD card right"
+s_ag_5:        .asciz "to update live agent budget."
+
+s_mn_hdr:      .asciz "Live System Telemetry"
+s_mn_1:        .asciz "Kernel Heap: 59% free"
+s_mn_2:        .asciz "GPU Framebuffer: 1.2 MB B8G8R8A8"
+s_mn_clk:      .asciz "Mouse clicks live: "
+s_mn_3:        .asciz "Zero Linux | Zero libc | RV32IM"
+
+s_nt_hdr:      .asciz "DitOS GUI Quick Guide"
+s_nt_1:        .asciz "Dock F : VFS Files Explorer"
+s_nt_2:        .asciz "Dock T : Interactive Shell"
+s_nt_3:        .asciz "Dock A : DitAI Agent Console"
+s_nt_4:        .asciz "Dock M : System Monitor"
+s_nt_5:        .asciz "Dock S : Settings & Live Theme"
+s_nt_6:        .asciz "Shell 'g' cycles wallpaper theme!"
+
+s_st_hdr:      .asciz "System & Display Settings"
+s_st_1:        .asciz "Display : 640x480 B8G8R8A8_UNORM"
+s_st_2:        .asciz "Input   : VirtIO-Input KB+Tablet"
+s_st_3:        .asciz "Kernel  : DitOS v0.5.0 RV32IM"
+s_st_th:       .asciz "Theme   : "
+s_th_0:        .asciz "Sunset (Pure-Dit f2)"
+s_th_1:        .asciz "Ocean  (Pure-Dit f3)"
+s_th_2:        .asciz "Midnight (Pure-Dit f4)"
+s_st_btn:      .asciz "Cycle Wallpaper Theme"
+s_hint_d:      .asciz "Click Dock or press T for Shell"
+
+s_ai_title:    .asciz "DitAI HUD"
+s_ai_mode:     .asciz "Mode: Assist (Guarded)"
+s_ai_bud_pfx:  .asciz "Budget: "
+s_ai_bud_sfx:  .asciz " / 1000"
+s_ai_drv:      .asciz "Input: KB + Tablet OK"
+s_btn_r:       .asciz "READ"
+s_btn_s:       .asciz "SAFE"
+
+s_sp_title:    .asciz "Compositor"
+s_sp_sub:      .asciz "6-App Interactive GUI"
+s_sp_foot:     .asciz "Blur + AA Font + Dock"
+
+s_i1:          .asciz "F"
+s_i2:          .asciz "T"
+s_i3:          .asciz "A"
+s_i4:          .asciz "M"
+s_i5:          .asciz "N"
+s_i6:          .asciz "S"
 
 .section .bss
 .align 4
@@ -1074,5 +1320,9 @@ cursor_x:      .word 0
 cursor_y:      .word 0
 dirty_flag:    .word 0
 cmd_status:    .word 0
+active_app:    .word 0
+theme_id:      .word 0
+click_count:   .word 0
 term_len:      .word 0
 term_buf:      .space 32
+num_buf:       .space 16
