@@ -23,6 +23,10 @@ cat "$ROOT/kernel/ditos_gfx.dt" \
     "$ROOT/src/ui/os_clipboard.dt" \
     "$ROOT/src/ui/os_spotlight.dt" \
     "$ROOT/src/fs/os_vfs_finder.dt" \
+    "$ROOT/src/fs/os_fat32_mini.dt" \
+    "$ROOT/src/ui/os_utf8_bidi.dt" \
+    "$ROOT/src/net/os_browser_audio.dt" \
+    "$ROOT/src/ui/os_hidpi.dt" \
   | grep -vE '^\s*(#|$)' | "$DITC" > "$RAW_LL"
 sed -e "s/4096/65536/g" "$DIT_DIR/compiler/dit_nostd.ll" > "$NOSTD_LL"
 awk '

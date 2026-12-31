@@ -56,11 +56,11 @@
 .equ BLK_STATUS,  0x8021B040
 .equ BLK_SECTOR,  0x8021B200
 .equ DITN_MAGIC,  0x4449544E   /* 'DITN' sector 0 persistence header */
-.equ FB_BASE,     0x80300000   /* 640x480 BGRA32 main scanout framebuffer */
-.equ FB_W,        640
-.equ FB_H,        480
-.equ FB_BYTES,    1228800
-.equ WALL_CACHE,  0x80500000   /* cached rendered wallpaper for instant dirty redraws */
+.equ FB_BASE,     0x80300000   /* 1024x768 BGRA32 main scanout framebuffer (3.0 MB) */
+.equ FB_W,        1024
+.equ FB_H,        768
+.equ FB_BYTES,    3145728
+.equ WALL_CACHE,  0x80700000   /* cached 1024x768 rendered wallpaper (3.0 MB) */
 
 /* VirtIO-GPU 2D commands */
 .equ GPU_CMD_RES_CREATE_2D,  0x0101
@@ -79,7 +79,8 @@
 .equ BTN_RIGHT,   273
 .equ KEY_LSHIFT,  42
 .equ KEY_RSHIFT,  54
-.equ CLINT_MTIME, 0x0200BFF8
+.equ CLINT_MTIMECMP, 0x02004000
+.equ CLINT_MTIME,    0x0200BFF8
 
 _start:
     la sp, _stack_top
@@ -112,6 +113,21 @@ _start:
     la t0, calc_x;          li t1, 412; sw t1, 0(t0)
     la t0, calc_y;          li t1, 68;  sw t1, 0(t0)
     la t0, calc_dragging;   sw zero, 0(t0)
+    la t0, preempt_ticks;   sw zero, 0(t0)
+    la t0, fat_ready;       sw zero, 0(t0)
+
+    /* Initialize pure-Dit FAT32-mini chain table (f154) & PCM audio ring (f175) */
+    li a0, 16; li a1, 0; li a2, 0; li a3, 0; call dit_f154
+    li a0, 16; li a1, 0; li a2, 0; li a3, 0; call dit_f175
+
+    /* Install minimal M-mode CLINT timer trap for live preemptive tick accounting */
+    la t0, trap_timer
+    csrw mtvec, t0
+    li t0, CLINT_MTIME; lw t1, 0(t0)
+    li t2, 5000000; add t1, t1, t2
+    li t0, CLINT_MTIMECMP; sw t1, 0(t0); sw zero, 4(t0)
+    li t0, 0x80; csrs mie, t0      /* mie.MTIE */
+    li t0, 0x8;  csrs mstatus, t0  /* mstatus.MIE */
 
     /* Initialize pure-Dit Window Manager v2 (os_wm_v2.dt: dit_f110 + dit_f116) */
     li a0, FB_W; li a1, FB_H; li a2, 0; li a3, 0
@@ -305,6 +321,25 @@ bpi_cp_done:
     j bpi_done
 
 bpi_fresh:
+    /* Check if sector 0 is a real FAT32 BPB (0x55 0xAA at offsets 510..511) */
+    li s0, BLK_SECTOR
+    lbu t0, 510(s0); li t1, 0x55; bne t0, t1, bpi_no_fat
+    lbu t0, 511(s0); li t1, 0xAA; bne t0, t1, bpi_no_fat
+    lbu a0, 11(s0); lbu t1, 12(s0); slli t1, t1, 8; or a0, a0, t1  /* bytes_per_sec */
+    lbu a1, 13(s0)                                                  /* sec_per_clus */
+    lbu a2, 16(s0)                                                  /* num_fats */
+    lbu a3, 36(s0); lbu t1, 37(s0); slli t1, t1, 8; or a3, a3, t1  /* fat_sz32 low 16 */
+    call dit_f150
+    beqz a0, bpi_no_fat
+    lbu a0, 14(s0); lbu t1, 15(s0); slli t1, t1, 8; or a0, a0, t1  /* rsvd_sec */
+    lbu a1, 16(s0)                                                  /* num_fats */
+    lbu a2, 36(s0); lbu t1, 37(s0); slli t1, t1, 8; or a2, a2, t1  /* fat_sz32 */
+    li a3, 0; call dit_f151
+    la t0, fat_data_sec; sw a0, 0(t0)
+    la t0, fat_ready; li t1, 1; sw t1, 0(t0)
+    la a0, msg_fat_ok; call uart_puts
+    j bpi_done
+bpi_no_fat:
     la a0, msg_blk_fresh
     call uart_puts
 
@@ -2135,15 +2170,15 @@ wp_put:
     sw a0, 0(s2); addi s2, s2, 4; addi s0, s0, 1; j 2b
 4:  addi s1, s1, 1; j 1b
 wp_blit_cache:
-    li t0, WALL_CACHE; li t1, FB_BASE; li t2, 307200
+    li t0, WALL_CACHE; li t1, FB_BASE; li t2, 786432
 5:  lw t3, 0(t0); sw t3, 0(t1)
     addi t0, t0, 4; addi t1, t1, 4; addi t2, t2, -1; bnez t2, 5b
     /* Load live window drag delta: s10 = win_x - 28, s11 = win_y - 48 */
     la t0, win_x; lw s10, 0(t0); addi s10, s10, -28
     la t0, win_y; lw s11, 0(t0); addi s11, s11, -48
 
-    /* 2. Frosted-glass top menu bar + live CLINT mtime clock */
-    li a0, 0; li a1, 0; li a2, 640; li a3, 28; li a4, 0; li a5, 0xFF0F172A; li a6, 175; li a7, 0xFF94A3B8
+    /* 2. Frosted-glass full-width 1024px top menu bar + live CLINT mtime clock */
+    li a0, 0; li a1, 0; li a2, 1024; li a3, 28; li a4, 0; li a5, 0xFF0F172A; li a6, 175; li a7, 0xFF94A3B8
     call fb_glass_rect
     li a0, 14; li a1, 10; la a2, s_menu_l; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
     /* Virtual Desktop / Space pill (x=344..398, y=4..24) */
@@ -2153,13 +2188,13 @@ wp_blit_cache:
     la a1, num_buf; call fmt_u32
     li a0, 355; li a1, 10; la a2, s_spc_pfx; li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
     li a0, 381; li a1, 10; la a2, num_buf; li a3, 0xFFFFFFFF; li a4, 1; call fb_puts_aa
-    li a0, 468; li a1, 10; la a2, s_menu_r; li a3, 0xFF86EFAC; li a4, 1; call fb_puts_aa
+    li a0, 822; li a1, 10; la a2, s_menu_r; li a3, 0xFF86EFAC; li a4, 1; call fb_puts_aa
     /* Read QEMU virt CLINT mtime (10 MHz -> divide by 10,000,000 for live seconds) */
     li t0, CLINT_MTIME; lw a0, 0(t0)
     li t1, 10000000; divu a0, a0, t1
     la a1, num_buf; call fmt_u32
-    li a0, 588; li a1, 10; la a2, num_buf; li a3, 0xFFFFFFFF; li a4, 1; call fb_puts_aa
-    li a0, 608; li a1, 10; la a2, s_sec_u; li a3, 0xFF94A3B8; li a4, 1; call fb_puts_aa
+    li a0, 962; li a1, 10; la a2, num_buf; li a3, 0xFFFFFFFF; li a4, 1; call fb_puts_aa
+    li a0, 984; li a1, 10; la a2, s_sec_u; li a3, 0xFF94A3B8; li a4, 1; call fb_puts_aa
 
     /* 3. Soft drop shadow + Left frosted-glass Main App Window (shifted by s10, s11) */
     addi a0, s10, 32; addi a1, s11, 56; li a2, 384; li a3, 324; li a4, 18; li a5, 52; call fb_shadow_rect
@@ -2586,7 +2621,23 @@ app_monitor:
     addi a0, s10, 44; addi a1, s11, 214; la a2, s_mn_clk; li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
     la t0, click_count; lw a0, 0(t0); la a1, num_buf; call fmt_u32
     addi a0, s10, 170; addi a1, s11, 214; la a2, num_buf; li a3, 0xFFFFFFFF; li a4, 1; call fb_puts_aa
-    addi a0, s10, 44; addi a1, s11, 240; la a2, s_mn_3;   li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+    /* Live CLINT Timer Preempt IRQs counter */
+    addi a0, s10, 44; addi a1, s11, 238; la a2, s_mn_irq; li a3, 0xFFFDE68A; li a4, 1; call fb_puts_aa
+    la t0, preempt_ticks; lw a0, 0(t0); la a1, num_buf; call fmt_u32
+    addi a0, s10, 170; addi a1, s11, 238; la a2, num_buf; li a3, 0xFFFFFFFF; li a4, 1; call fb_puts_aa
+    /* Live GPU 64x64 tile count from pure-Dit os_hidpi.dt (dit_f185) */
+    li a0, FB_W; li a1, FB_H; li a2, 0; li a3, 0; call dit_f185
+    la a1, num_buf; call fmt_u32
+    addi a0, s10, 44; addi a1, s11, 262; la a2, s_mn_gpu; li a3, 0xFF86EFAC; li a4, 1; call fb_puts_aa
+    addi a0, s10, 170; addi a1, s11, 262; la a2, num_buf; li a3, 0xFFFFFFFF; li a4, 1; call fb_puts_aa
+    /* Live FAT32 BPB status from pure-Dit os_fat32_mini.dt (dit_f150) */
+    addi a0, s10, 44; addi a1, s11, 286; la a2, s_mn_fat; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+    la t0, fat_ready; lw t1, 0(t0)
+    la a2, s_mn_fat0
+    beqz t1, 1f
+    la a2, s_mn_fat1
+1:  addi a0, s10, 170; addi a1, s11, 286; li a3, 0xFF4ADE80; li a4, 1; call fb_puts_aa
+    addi a0, s10, 44; addi a1, s11, 312; la a2, s_mn_3;   li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
     addi a0, s10, 44; addi a1, s11, 336; la a2, s_hint_d; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
     j dyn_done
 
@@ -2914,6 +2965,25 @@ fo_go:
     lw ra, 0(sp); addi sp, sp, 4
     ret
 
+/* --- M-mode CLINT Timer Preemptive Tick Trap (mcause=0x80000007) --- */
+.align 2
+trap_timer:
+    addi sp, sp, -16
+    sw t0, 0(sp); sw t1, 4(sp); sw t2, 8(sp)
+    csrr t0, mcause
+    li t1, 0x80000007
+    bne t0, t1, tt_done
+    /* Re-arm CLINT_MTIMECMP (+5,000,000 ticks ~ 0.5s) */
+    li t0, CLINT_MTIME; lw t1, 0(t0)
+    li t2, 5000000; add t1, t1, t2
+    li t0, CLINT_MTIMECMP; sw t1, 0(t0); sw zero, 4(t0)
+    /* Increment live preemptive scheduler tick counter */
+    la t0, preempt_ticks; lw t1, 0(t0); addi t1, t1, 1; sw t1, 0(t0)
+tt_done:
+    lw t2, 8(sp); lw t1, 4(sp); lw t0, 0(sp)
+    addi sp, sp, 16
+    mret
+
 /* --- Floating Spotlight Search Overlay (x=140, y=120, w=360, h=156) --- */
 fb_draw_spotlight:
     addi sp, sp, -28
@@ -3003,12 +3073,13 @@ uart_puts:
 2:  lw s0, 0(sp); lw ra, 4(sp); addi sp, sp, 8; ret
 
 .section .rodata
-msg_boot:      .asciz "DitOS GFX v1.3.0: Spaces + Toast Banner + Quick Look Open + Draggable Calc\r\n"
+msg_boot:      .asciz "DitOS GFX v2.0.0: 1024x768 + FAT32-mini + UTF-8 + Audio/Browser + CLINT Preempt\r\n"
 msg_inp_ok:    .asciz "[ok] virtio-input device attached\r\n"
 msg_blk_rest:  .asciz "[ok] virtio-blk state restored\r\n"
-msg_blk_fresh: .asciz "[ok] virtio-blk attached (fresh disk)\r\n"
+msg_fat_ok:    .asciz "[ok] FAT32 BPB validated via pure-Dit (dit_f150)\r\n"
+msg_blk_fresh: .asciz "[ok] virtio-blk attached (fresh disk, FAT32-mini ready)\r\n"
 msg_blk_saved: .asciz "[ok] state saved to virtio-blk\r\n"
-msg_ok:        .asciz "GPU_READY 640x480 B8G8R8A8 (6-app GUI desktop live)\r\n"
+msg_ok:        .asciz "GPU_READY 1024x768 B8G8R8A8 (DitOS v2.0.0 integrated kernel live)\r\n"
 msg_nogpu:     .asciz "ERR: virtio-gpu-device not found\r\n"
 
 /* Linux evdev scancodes 0..51 -> lowercase ASCII */
@@ -3018,8 +3089,8 @@ keymap_tbl:
     .byte 'd','f','g','h','j','k','l',';', 39, 96, 0, 92, 'z','x','c','v'
     .byte 'b','n','m',','
 
-s_menu_l:      .asciz "DitOS v1.3.0   Files   Shell   Agent   Settings   Find   Calc"
-s_menu_r:      .asciz "RV32  640x480  up "
+s_menu_l:      .asciz "DitOS v2.0.0   Files   Shell   Agent   Settings   Find   Calc"
+s_menu_r:      .asciz "RV32  1024x768  up "
 s_sec_u:       .asciz "s"
 s_dm_0:        .asciz "New File (+VFS)"
 s_dm_1:        .asciz "Toggle Maximize"
@@ -3115,8 +3186,13 @@ s_ag_5:        .asciz "to update live agent budget."
 
 s_mn_hdr:      .asciz "Live System Telemetry"
 s_mn_1:        .asciz "Kernel Heap: 59% free"
-s_mn_2:        .asciz "GPU Framebuffer: 1.2 MB B8G8R8A8"
+s_mn_2:        .asciz "GPU Framebuffer: 3.0 MB B8G8R8A8"
 s_mn_clk:      .asciz "Mouse clicks live: "
+s_mn_irq:      .asciz "Preempt IRQs :"
+s_mn_gpu:      .asciz "GPU 64x64 tiles:"
+s_mn_fat:      .asciz "FAT32 BPB    :"
+s_mn_fat0:     .asciz "init (RAM)"
+s_mn_fat1:     .asciz "OK (disk)"
 s_mn_3:        .asciz "Zero Linux | Zero libc | RV32IM"
 
 s_nt_hdr:      .asciz "DitOS Notes - Multi-Line Editor"
@@ -3182,7 +3258,7 @@ s_ts_res:      .asciz "Restored from Trash"
 s_ts_emp:      .asciz "Trash emptied"
 s_ts_spc:      .asciz "Switched Space"
 s_ts_open:     .asciz "Opened in app"
-s_st_3:        .asciz "Kernel  : DitOS v1.3.0 RV32IM"
+s_st_3:        .asciz "Kernel  : DitOS v2.0.0 RV32IM"
 s_st_th:       .asciz "Theme   : "
 s_th_0:        .asciz "Sunset (Pure-Dit f2)"
 s_th_1:        .asciz "Ocean  (Pure-Dit f3)"
@@ -3210,7 +3286,7 @@ s_cc_t1:       .asciz "Ocean"
 s_cc_t2:       .asciz "Midnight"
 s_cc_wifi:     .asciz "Wi-Fi: VirtIO Ready"
 s_cc_inp:      .asciz "Input: KB + Tablet"
-s_cc_dsp:      .asciz "Display: 640x480"
+s_cc_dsp:      .asciz "Display: 1024x768"
 s_cc_b1:       .asciz "Cycle Theme"
 s_cc_b2:       .asciz "Spotlight"
 
@@ -3306,3 +3382,6 @@ calc_dy:       .word 0
 cur_space:     .word 0
 toast_msg:     .word 0
 toast_until:   .word 0
+preempt_ticks: .word 0
+fat_ready:     .word 0
+fat_data_sec:  .word 0
