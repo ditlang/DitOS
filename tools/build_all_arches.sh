@@ -48,6 +48,8 @@ done
 
 # Also link standalone bootable ELFs where arch boot stubs exist
 "$ROOT/tools/build_mvp_riscv.sh" >/dev/null
+"$ROOT/tools/build_mvp_riscv64.sh" >/dev/null
 "$ROOT/tools/build_mvp_arm64.sh" >/dev/null
 "$ROOT/tools/build_mvp_x86_64.sh" >/dev/null
-echo "Linked bootable bare-metal ELFs: build/ditos-mvp-{rv32,arm64,x86_64}.elf"
+"$ROOT/tools/build_mvp_i386.sh" >/dev/null
+echo "Linked bootable bare-metal ELFs: build/ditos-mvp-{rv32,rv64,arm64,x86_64,i386}.elf"
