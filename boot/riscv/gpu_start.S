@@ -997,6 +997,8 @@ chk_menubar:
     li t3, 245; blt t1, t3, set_app_settings
     li t3, 286; blt t1, t3, mb_open_spot
     li t3, 330; blt t1, t3, mb_tog_calc
+    li t3, 340; blt t1, t3, he_done
+    li t3, 408; blt t1, t3, mb_next_space
     li t3, 460; blt t1, t3, he_done
     /* Top-right status clock area (460..638, 0..28) toggles Control Center */
     la t0, cc_open; lw t4, 0(t0); xori t4, t4, 1; sw t4, 0(t0)
@@ -1010,6 +1012,10 @@ mb_open_spot:
     j he_done
 mb_tog_calc:
     la t0, calc_open; lw t4, 0(t0); xori t4, t4, 1; sw t4, 0(t0)
+    la t0, dirty_flag; li t4, 1; sw t4, 0(t0)
+    j he_done
+mb_next_space:
+    call space_cycle
     la t0, dirty_flag; li t4, 1; sw t4, 0(t0)
     j he_done
 
@@ -1171,6 +1177,7 @@ finder_new_file:
     la t0, file_sel; sw t4, 0(t0)
     la t0, finder_cat; sw zero, 0(t0)
     call blk_autosave
+    la a0, s_ts_new; call toast_show
     la t0, dirty_flag; li t4, 1; sw t4, 0(t0)
     j he_done
 
@@ -1190,6 +1197,7 @@ finder_del_file:
     addi t5, t4, 6
     blt t3, t5, 1f; li t3, 0; sw t3, 0(t0)
 1:  call blk_autosave
+    la a0, s_ts_del; call toast_show
     la t0, dirty_flag; li t4, 1; sw t4, 0(t0)
     j he_done
 
@@ -1205,6 +1213,7 @@ finder_restore_trash:
     la t5, vfs_node_ids; slli t6, t4, 2; add t5, t5, t6; sw a1, 0(t5)
     addi t4, t4, 1; sw t4, 0(t0)
 1:  call blk_autosave
+    la a0, s_ts_res; call toast_show
     la t0, dirty_flag; li t4, 1; sw t4, 0(t0)
     j he_done
 
@@ -1212,6 +1221,7 @@ finder_empty_trash:
     li a0, 0; li a1, 0; li a2, 0; li a3, 0
     call dit_f145                   /* pure-Dit os_vf_empty_trash */
     la t0, trash_last_id; sw zero, 0(t0)
+    la a0, s_ts_emp; call toast_show
     la t0, dirty_flag; li t4, 1; sw t4, 0(t0)
     j he_done
 
@@ -1246,7 +1256,15 @@ chk_trash_btns:
     j he_done
 
 chk_finder_list:
-    /* 6d. File list row click (x: 144..400, y: 112..248) */
+    /* 6d0. Quick Look Open pill click (x: 340..394, y: 270..294) */
+    li t3, 340; blt t1, t3, 1f
+    li t3, 394; bgt t1, t3, 1f
+    li t3, 270; blt t2, t3, 1f
+    li t3, 294; bgt t2, t3, 1f
+    call finder_open_sel
+    la t0, dirty_flag; li t4, 1; sw t4, 0(t0)
+    j he_done
+1:  /* 6d. File list row click (x: 144..400, y: 112..248) */
     li t3, 144; blt t1, t3, he_done
     li t3, 400; bgt t1, t3, he_done
     li t3, 112; blt t2, t3, he_done
@@ -1474,8 +1492,14 @@ tp_exec:
     li t5, 'v'; beq t4, t5, ex_win_move
     li t5, 'q'; beq t4, t5, ex_calc_tog
     li t5, 'l'; beq t4, t5, ex_grid_tog
+    li t5, 'i'; beq t4, t5, ex_space_next
     la t0, active_app; sw zero, 0(t0)
     la t0, cmd_status; li t5, 1; sw t5, 0(t0); j ex_clr_buf
+ex_space_next:
+    addi sp, sp, -4; sw ra, 0(sp)
+    call space_cycle
+    lw ra, 0(sp); addi sp, sp, 4
+    j ex_clr_buf
 ex_calc_tog:
     la t0, calc_open; lw t5, 0(t0); xori t5, t5, 1; sw t5, 0(t0)
     j ex_clr_buf
@@ -2122,6 +2146,13 @@ wp_blit_cache:
     li a0, 0; li a1, 0; li a2, 640; li a3, 28; li a4, 0; li a5, 0xFF0F172A; li a6, 175; li a7, 0xFF94A3B8
     call fb_glass_rect
     li a0, 14; li a1, 10; la a2, s_menu_l; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
+    /* Virtual Desktop / Space pill (x=344..398, y=4..24) */
+    li a0, 344; li a1, 4; li a2, 54; li a3, 20; li a4, 7; li a5, 0xFF334155; li a6, 205; li a7, 0xFF7DD3FC
+    call fb_glass_rect
+    la t0, cur_space; lw a0, 0(t0); addi a0, a0, 1
+    la a1, num_buf; call fmt_u32
+    li a0, 355; li a1, 10; la a2, s_spc_pfx; li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
+    li a0, 381; li a1, 10; la a2, num_buf; li a3, 0xFFFFFFFF; li a4, 1; call fb_puts_aa
     li a0, 468; li a1, 10; la a2, s_menu_r; li a3, 0xFF86EFAC; li a4, 1; call fb_puts_aa
     /* Read QEMU virt CLINT mtime (10 MHz -> divide by 10,000,000 for live seconds) */
     li t0, CLINT_MTIME; lw a0, 0(t0)
@@ -2240,6 +2271,7 @@ wp_blit_cache:
     la t0, spot_open; lw t1, 0(t0); beqz t1, 64f
     call fb_draw_spotlight
 64:
+    call fb_draw_toast
     call fb_draw_cursor
 
     lw s11, 4(sp); lw s10, 8(sp); lw s3, 12(sp); lw s2, 16(sp); lw s1, 20(sp); lw s0, 24(sp); lw ra, 28(sp)
@@ -2504,6 +2536,10 @@ fc_preview:
     addi a0, s10, 144; addi a1, s11, 266; li a2, 256; li a3, 66; li a4, 10; li a5, 0xFF1E293B; li a6, 175; li a7, 0xFFFFFFFF
     call fb_glass_rect
     addi a0, s10, 154; addi a1, s11, 275; la a2, s_fp_hdr; li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
+    /* Clickable Open pill inside Quick Look card */
+    addi a0, s10, 340; addi a1, s11, 272; li a2, 50; li a3, 20; li a4, 6; li a5, 0xFF0284C7; li a6, 220; li a7, 0xFFBAE6FD
+    call fb_glass_rect
+    addi a0, s10, 350; addi a1, s11, 277; la a2, s_open_btn; li a3, 0xFFFFFFFF; li a4, 1; call fb_puts_aa
 
     la t0, finder_cat; lw t4, 0(t0)
     la t0, file_sel; lw t1, 0(t0)
@@ -2820,6 +2856,64 @@ calc_eval:
 8:  sw t3, 0(t4)
 9:  ret
 
+/* --- Toast Notification Helpers (top-right floating pill, auto-dismisses after ~4s) --- */
+toast_show:
+    /* a0 = ptr to message string */
+    la t0, toast_msg; sw a0, 0(t0)
+    li t0, CLINT_MTIME; lw t1, 0(t0)
+    li t2, 10000000; divu t1, t1, t2
+    addi t1, t1, 4
+    la t0, toast_until; sw t1, 0(t0)
+    ret
+
+fb_draw_toast:
+    la t0, toast_msg; lw t1, 0(t0); beqz t1, 9f
+    la t0, toast_until; lw t2, 0(t0)
+    li t0, CLINT_MTIME; lw t3, 0(t0)
+    li t4, 10000000; divu t3, t3, t4
+    bgt t3, t2, 8f
+    addi sp, sp, -8; sw ra, 4(sp); sw t1, 0(sp)
+    li a0, 424; li a1, 38; li a2, 200; li a3, 30; li a4, 10; li a5, 64; call fb_shadow_rect
+    li a0, 420; li a1, 34; li a2, 200; li a3, 30; li a4, 10; li a5, 0xFF0F172A; li a6, 238; li a7, 0xFF34D399
+    call fb_glass_rect
+    li a0, 434; li a1, 49; li a2, 4; li a3, 0xFF34D399; call fb_circle_aa
+    lw a2, 0(sp)
+    li a0, 446; li a1, 44; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
+    lw ra, 4(sp); addi sp, sp, 8
+    ret
+8:  la t0, toast_msg; sw zero, 0(t0)
+9:  ret
+
+/* --- Virtual Desktop Space switcher (pure-Dit os_wm_v2.dt: dit_f113) --- */
+space_cycle:
+    addi sp, sp, -4; sw ra, 0(sp)
+    la t0, cur_space; lw t1, 0(t0)
+    addi t1, t1, 1; andi t1, t1, 3
+    sw t1, 0(t0)
+    la t0, wm2_handle; lw a0, 0(t0)
+    mv a1, t1; li a2, 0; li a3, 0
+    call dit_f113
+    la a0, s_ts_spc; call toast_show
+    lw ra, 0(sp); addi sp, sp, 4
+    ret
+
+/* --- Open selected Finder file in corresponding app --- */
+finder_open_sel:
+    addi sp, sp, -4; sw ra, 0(sp)
+    la t0, file_sel; lw t1, 0(t0)
+    li t2, 0; bne t1, t2, 1f; li t3, 3; j fo_go   /* kernel.elf -> Monitor */
+1:  li t2, 1; bne t1, t2, 2f; li t3, 0; j fo_go   /* shell.dit  -> Shell */
+2:  li t2, 2; bne t1, t2, 3f; li t3, 5; j fo_go   /* config.dt  -> Settings */
+3:  li t2, 3; bne t1, t2, 4f; li t3, 4; j fo_go   /* apps.idx   -> Notes */
+4:  li t2, 4; bne t1, t2, 5f; li t3, 5; j fo_go   /* gpu.dev    -> Settings */
+5:  li t2, 5; bne t1, t2, 6f; li t3, 5; j fo_go   /* blk.dev    -> Settings */
+6:  li t3, 4                                       /* user file  -> Notes */
+fo_go:
+    la t0, active_app; sw t3, 0(t0)
+    la a0, s_ts_open; call toast_show
+    lw ra, 0(sp); addi sp, sp, 4
+    ret
+
 /* --- Floating Spotlight Search Overlay (x=140, y=120, w=360, h=156) --- */
 fb_draw_spotlight:
     addi sp, sp, -28
@@ -2909,7 +3003,7 @@ uart_puts:
 2:  lw s0, 0(sp); lw ra, 4(sp); addi sp, sp, 8; ret
 
 .section .rodata
-msg_boot:      .asciz "DitOS GFX v1.2.0: Draggable Calculator + Clickable Finder Grid/List + Trash + VirtIO-Blk\r\n"
+msg_boot:      .asciz "DitOS GFX v1.3.0: Spaces + Toast Banner + Quick Look Open + Draggable Calc\r\n"
 msg_inp_ok:    .asciz "[ok] virtio-input device attached\r\n"
 msg_blk_rest:  .asciz "[ok] virtio-blk state restored\r\n"
 msg_blk_fresh: .asciz "[ok] virtio-blk attached (fresh disk)\r\n"
@@ -2924,7 +3018,7 @@ keymap_tbl:
     .byte 'd','f','g','h','j','k','l',';', 39, 96, 0, 92, 'z','x','c','v'
     .byte 'b','n','m',','
 
-s_menu_l:      .asciz "DitOS v1.2.0   Files   Shell   Agent   Settings   Find   Calc"
+s_menu_l:      .asciz "DitOS v1.3.0   Files   Shell   Agent   Settings   Find   Calc"
 s_menu_r:      .asciz "RV32  640x480  up "
 s_sec_u:       .asciz "s"
 s_dm_0:        .asciz "New File (+VFS)"
@@ -3080,7 +3174,15 @@ grid_colors:
     .word 0xFF16A34A, 0xFF9333EA, 0xFF475569, 0xFFD97706, 0xFF0284C7, 0xFF2563EB
 grid_labels:
     .word s_gl_0, s_gl_1, s_gl_2, s_gl_3, s_gl_4, s_gl_5
-s_st_3:        .asciz "Kernel  : DitOS v1.2.0 RV32IM"
+s_spc_pfx:     .asciz "Sp "
+s_open_btn:    .asciz "Open"
+s_ts_new:      .asciz "Created VFS file"
+s_ts_del:      .asciz "Moved to Trash"
+s_ts_res:      .asciz "Restored from Trash"
+s_ts_emp:      .asciz "Trash emptied"
+s_ts_spc:      .asciz "Switched Space"
+s_ts_open:     .asciz "Opened in app"
+s_st_3:        .asciz "Kernel  : DitOS v1.3.0 RV32IM"
 s_st_th:       .asciz "Theme   : "
 s_th_0:        .asciz "Sunset (Pure-Dit f2)"
 s_th_1:        .asciz "Ocean  (Pure-Dit f3)"
@@ -3201,3 +3303,6 @@ calc_y:        .word 0
 calc_dragging: .word 0
 calc_dx:       .word 0
 calc_dy:       .word 0
+cur_space:     .word 0
+toast_msg:     .word 0
+toast_until:   .word 0
