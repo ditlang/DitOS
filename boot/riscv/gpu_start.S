@@ -90,6 +90,12 @@ _start:
     la t0, term_len;     sw zero, 0(t0)
     la t0, dirty_flag;   sw zero, 0(t0)
     la t0, cmd_status;   sw zero, 0(t0)
+    la t0, win_x;        li t1, 28; sw t1, 0(t0)
+    la t0, win_y;        li t1, 48; sw t1, 0(t0)
+    la t0, win_dragging; sw zero, 0(t0)
+    la t0, spot_open;    sw zero, 0(t0)
+    la t0, spot_len;     sw zero, 0(t0)
+    la t0, cc_open;      sw zero, 0(t0)
 
     call gpu_probe
     beqz a0, no_gpu
@@ -467,19 +473,37 @@ on_abs:
 abs_x:
     li t0, FB_W; mul t1, a3, t0; li t0, 32768; div t1, t1, t0
     la t0, cursor_x; sw t1, 0(t0)
-    la t0, dirty_flag; li t1, 1; sw t1, 0(t0)
+    /* Live window drag horizontal update */
+    la t0, win_dragging; lw t2, 0(t0); beqz t2, 1f
+    la t0, drag_dx; lw t2, 0(t0); sub t1, t1, t2
+    li t2, 8;   bge t1, t2, 2f; li t1, 8
+2:  li t2, 240; ble t1, t2, 3f; li t1, 240
+3:  la t0, win_x; sw t1, 0(t0)
+1:  la t0, dirty_flag; li t1, 1; sw t1, 0(t0)
     j he_done
 abs_y:
     li t0, FB_H; mul t1, a3, t0; li t0, 32768; div t1, t1, t0
     la t0, cursor_y; sw t1, 0(t0)
-    la t0, dirty_flag; li t1, 1; sw t1, 0(t0)
+    /* Live window drag vertical update */
+    la t0, win_dragging; lw t2, 0(t0); beqz t2, 1f
+    la t0, drag_dy; lw t2, 0(t0); sub t1, t1, t2
+    li t2, 32;  bge t1, t2, 2f; li t1, 32
+2:  li t2, 110; ble t1, t2, 3f; li t1, 110
+3:  la t0, win_y; sw t1, 0(t0)
+1:  la t0, dirty_flag; li t1, 1; sw t1, 0(t0)
     j he_done
 
 on_key:
     /* Track Shift press (value=1) & release (value=0) */
     li t0, KEY_LSHIFT; beq a2, t0, on_shift
     li t0, KEY_RSHIFT; beq a2, t0, on_shift
-    li t0, 1
+    /* Clear window dragging on BTN_LEFT release (value==0) */
+    li t0, BTN_LEFT
+    bne a2, t0, 1f
+    bnez a3, 1f
+    la t0, win_dragging; sw zero, 0(t0)
+    j he_done
+1:  li t0, 1
     bne a3, t0, he_done     /* handle press only (value==1) */
     li t0, BTN_LEFT
     beq a2, t0, on_click
@@ -500,6 +524,8 @@ on_shift:
 on_rclick:
     la t0, ctx_open; li t4, 1; sw t4, 0(t0)
     la t0, menu_open; sw zero, 0(t0)
+    la t0, cc_open; sw zero, 0(t0)
+    la t0, spot_open; sw zero, 0(t0)
     la t0, cursor_x; lw t1, 0(t0)
     li t2, 480; ble t1, t2, 1f; li t1, 480
 1:  la t0, ctx_x; sw t1, 0(t0)
@@ -514,6 +540,55 @@ on_click:
     la t0, cursor_x; lw t1, 0(t0)
     la t0, cursor_y; lw t2, 0(t0)
 
+    /* Handle Spotlight modal clicks (x: 140..500, y: 120..276) */
+    la t0, spot_open; lw t4, 0(t0)
+    beqz t4, chk_cc_open
+    li t3, 140; blt t1, t3, spot_dismiss
+    li t3, 500; bgt t1, t3, spot_dismiss
+    li t3, 120; blt t2, t3, spot_dismiss
+    li t3, 276; bgt t2, t3, spot_dismiss
+    /* Check click inside result rows (y: 188..260) */
+    li t3, 188; blt t2, t3, he_done
+    li t3, 260; bge t2, t3, he_done
+    addi t4, t2, -188
+    li t3, 18; divu t4, t4, t3
+    la t3, spot_row_cnt; lw t5, 0(t3)
+    bge t4, t5, he_done
+    mv a0, t4
+    call spot_launch_row
+    j he_done
+spot_dismiss:
+    la t0, spot_open; sw zero, 0(t0)
+    la t0, dirty_flag; li t4, 1; sw t4, 0(t0)
+    j he_done
+
+chk_cc_open:
+    /* Handle Control Center popover clicks (x: 428..624, y: 32..186) */
+    la t0, cc_open; lw t4, 0(t0)
+    beqz t4, chk_ctx_open
+    /* Quick pills: y=146..172 */
+    li t3, 146; blt t2, t3, cc_chk_bounds
+    li t3, 172; bgt t2, t3, cc_chk_bounds
+    li t3, 438; blt t1, t3, cc_chk_bounds
+    li t3, 524; ble t1, t3, cc_cycle_theme
+    li t3, 530; blt t1, t3, cc_chk_bounds
+    li t3, 614; ble t1, t3, cc_open_spot
+cc_chk_bounds:
+    la t0, cc_open; sw zero, 0(t0)
+    la t0, dirty_flag; li t4, 1; sw t4, 0(t0)
+    j he_done
+cc_cycle_theme:
+    la t0, theme_id; lw t4, 0(t0); addi t4, t4, 1
+    li t3, 3; blt t4, t3, 1f; li t4, 0
+1:  sw t4, 0(t0)
+    la t0, dirty_flag; li t4, 1; sw t4, 0(t0)
+    j he_done
+cc_open_spot:
+    la t0, cc_open; sw zero, 0(t0)
+    call open_spotlight
+    j he_done
+
+chk_ctx_open:
     /* Dismiss context menu on left click */
     la t0, ctx_open; lw t4, 0(t0)
     beqz t4, chk_menu_open
@@ -553,27 +628,65 @@ cycle_theme_now:
     la t0, dirty_flag; li t4, 1; sw t4, 0(t0); j he_done
 
 chk_menubar:
-    /* 1. Top menu bar (y: 0..28): DitOS logo opens dropdown, others switch apps */
+    /* 1. Top menu bar (y: 0..28): DitOS logo opens dropdown, others switch apps / Find / CC */
     li t3, 28; bgt t2, t3, chk_traffic
-    li t3, 112; bge t1, t3, 1f
+    li t3, 86; bge t1, t3, 1f
     la t0, menu_open; li t4, 1; sw t4, 0(t0)
+    la t0, cc_open; sw zero, 0(t0)
+    la t0, spot_open; sw zero, 0(t0)
     la t0, dirty_flag; li t4, 1; sw t4, 0(t0); j he_done
-1:  li t3, 175; blt t1, t3, set_app_files
-    li t3, 235; blt t1, t3, set_app_shell
-    li t3, 295; blt t1, t3, set_app_agent
-    li t3, 370; blt t1, t3, set_app_settings
+1:  li t3, 120; blt t1, t3, set_app_files
+    li t3, 155; blt t1, t3, set_app_shell
+    li t3, 194; blt t1, t3, set_app_agent
+    li t3, 245; blt t1, t3, set_app_settings
+    li t3, 286; blt t1, t3, mb_open_spot
+    li t3, 460; blt t1, t3, he_done
+    /* Top-right status clock area (460..638, 0..28) toggles Control Center */
+    la t0, cc_open; lw t4, 0(t0); xori t4, t4, 1; sw t4, 0(t0)
+    la t0, menu_open; sw zero, 0(t0)
+    la t0, ctx_open; sw zero, 0(t0)
+    la t0, spot_open; sw zero, 0(t0)
+    la t0, dirty_flag; li t4, 1; sw t4, 0(t0)
+    j he_done
+mb_open_spot:
+    call open_spotlight
     j he_done
 
 chk_traffic:
-    /* 1b. Working traffic lights (🔴 Close / 🟡 Minimize / 🟢 Maximize) */
-    li t3, 56; blt t2, t3, chk_dock
-    li t3, 72; bgt t2, t3, chk_dock
-    li t3, 42; blt t1, t3, chk_dock
-    li t3, 55; ble t1, t3, toggle_hide      /* 🔴 Close */
-    li t3, 60; blt t1, t3, chk_dock
-    li t3, 73; ble t1, t3, toggle_hide      /* 🟡 Minimize */
-    li t3, 78; blt t1, t3, chk_dock
-    li t3, 91; ble t1, t3, toggle_max       /* 🟢 Maximize */
+    /* 1b. Main window title bar: traffic lights, Finder toolbar buttons, or window drag */
+    la t0, win_x; lw t5, 0(t0)
+    la t0, win_y; lw t6, 0(t0)
+    /* Check if inside title bar y: win_y..win_y+32 and x: win_x..win_x+384 */
+    blt t2, t6, chk_dock
+    addi t3, t6, 32; bgt t2, t3, chk_dock
+    blt t1, t5, chk_dock
+    addi t3, t5, 384; bgt t1, t3, chk_dock
+    /* Relative coords inside title bar */
+    sub t3, t1, t5              /* rx */
+    sub t4, t2, t6              /* ry */
+    /* Traffic lights (rx: 14..63, ry: 8..24) */
+    li a0, 8;  blt t4, a0, tb_chk_finder
+    li a0, 24; bgt t4, a0, tb_chk_finder
+    li a0, 14; blt t3, a0, tb_chk_finder
+    li a0, 27; ble t3, a0, toggle_hide      /* 🔴 Close */
+    li a0, 32; blt t3, a0, tb_start_drag
+    li a0, 45; ble t3, a0, toggle_hide      /* 🟡 Minimize */
+    li a0, 50; blt t3, a0, tb_start_drag
+    li a0, 63; ble t3, a0, toggle_max       /* 🟢 Maximize */
+tb_chk_finder:
+    /* Finder toolbar buttons inside title bar (active_app==1, rx: 260..368, ry: 4..28) */
+    la t0, active_app; lw a0, 0(t0); li a1, 1; bne a0, a1, tb_start_drag
+    li a0, 4;   blt t4, a0, tb_start_drag
+    li a0, 28;  bgt t4, a0, tb_start_drag
+    li a0, 260; blt t3, a0, tb_start_drag
+    li a0, 314; ble t3, a0, finder_new_file
+    li a0, 320; blt t3, a0, tb_start_drag
+    li a0, 368; ble t3, a0, finder_del_file
+tb_start_drag:
+    la t0, win_dragging; li t4, 1; sw t4, 0(t0)
+    la t0, drag_dx; sw t3, 0(t0)
+    la t0, drag_dy; sub t4, t2, t6; sw t4, 0(t0)
+    j he_done
 
 chk_dock:
     /* 2. Floating Dock icons (y: 400..450) */
@@ -603,6 +716,7 @@ set_app_done:
     sw t4, 0(t0)
     la t0, win_hidden; sw zero, 0(t0)
     la t0, menu_open; sw zero, 0(t0)
+    la t0, cc_open; sw zero, 0(t0)
     la t0, dirty_flag; li t4, 1; sw t4, 0(t0)
     j he_done
 
@@ -621,13 +735,18 @@ chk_read:
 
 chk_safe:
     /* 4. SAFE button (524..596, 168..196) */
-    li t3, 524; blt t1, t3, chk_theme_btn
-    li t3, 596; bgt t1, t3, chk_theme_btn
-    li t3, 168; blt t2, t3, chk_theme_btn
-    li t3, 196; bgt t2, t3, chk_theme_btn
+    li t3, 524; blt t1, t3, chk_win_inner
+    li t3, 596; bgt t1, t3, chk_win_inner
+    li t3, 168; blt t2, t3, chk_win_inner
+    li t3, 196; bgt t2, t3, chk_win_inner
     la t0, cmd_status; li t4, 3; sw t4, 0(t0)
     la t0, dirty_flag; li t4, 1; sw t4, 0(t0)
     j he_done
+
+chk_win_inner:
+    /* Convert click coords to default (28,48)-based window coords */
+    la t0, win_x; lw t3, 0(t0); addi t3, t3, -28; sub t1, t1, t3
+    la t0, win_y; lw t3, 0(t0); addi t3, t3, -48; sub t2, t2, t3
 
 chk_theme_btn:
     /* 5. Theme cycle button inside Settings app (44..220, 290..324) */
@@ -645,16 +764,7 @@ chk_theme_btn:
 chk_file_row:
     /* 6. macOS Finder clicks (active_app==1) */
     la t0, active_app; lw t4, 0(t0); li t3, 1; bne t4, t3, he_done
-
-    /* 6a. Toolbar +New button (x: 288..342, y: 52..76) */
-    li t3, 52; blt t2, t3, chk_finder_sb
-    li t3, 76; bgt t2, t3, chk_finder_sb
-    li t3, 288; blt t1, t3, chk_finder_sb
-    li t3, 342; ble t1, t3, finder_new_file
-    /* 6b. Toolbar Del button (x: 348..396, y: 52..76) */
-    li t3, 348; blt t1, t3, he_done
-    li t3, 396; ble t1, t3, finder_del_file
-    j he_done
+    j chk_finder_sb
 
 finder_new_file:
     la t0, user_files; lw t4, 0(t0)
@@ -740,17 +850,63 @@ uart_poll_nonblock:
     call term_push_char
 1:  lw ra, 4(sp); addi sp, sp, 8; ret
 
-/* Append typed char into visible terminal buffer (or note_buf when Notes Editor is active) */
+/* Append typed char into Spotlight, multi-line Notes Editor, or Shell terminal buffer */
 term_push_char:
-    /* If active_app == 4 (Notes editor), handle typing directly into note_buf */
+    /* 1. If Spotlight Search overlay is open, route keys there first */
+    la t0, spot_open; lw t1, 0(t0); beqz t1, tp_chk_notes
+    li t2, 27; beq a0, t2, tp_spot_esc
+    li t2, 10; beq a0, t2, tp_spot_exec
+    li t2, 13; beq a0, t2, tp_spot_exec
+    la t0, spot_len; lw t1, 0(t0)
+    li t2, 8;  beq a0, t2, tp_spot_bs
+    li t2, 32; blt a0, t2, tp_done
+    li t2, 24; bge t1, t2, tp_done
+    la t3, spot_buf; add t3, t3, t1
+    sb a0, 0(t3); sb zero, 1(t3)
+    addi t1, t1, 1; sw t1, 0(t0)
+    la t0, dirty_flag; li t1, 1; sw t1, 0(t0)
+    j tp_done
+tp_spot_bs:
+    beqz t1, tp_done
+    addi t1, t1, -1; sw t1, 0(t0)
+    la t3, spot_buf; add t3, t3, t1; sb zero, 0(t3)
+    la t0, dirty_flag; li t1, 1; sw t1, 0(t0)
+    j tp_done
+tp_spot_esc:
+    la t0, spot_open; sw zero, 0(t0)
+    la t0, dirty_flag; li t1, 1; sw t1, 0(t0)
+    j tp_done
+tp_spot_exec:
+    addi sp, sp, -8; sw ra, 4(sp)
+    la t0, spot_row_cnt; lw t1, 0(t0)
+    beqz t1, 1f
+    li a0, 0
+    call spot_launch_row
+    j 2f
+1:  la t0, spot_open; sw zero, 0(t0)
+    la t0, dirty_flag; li t1, 1; sw t1, 0(t0)
+2:  lw ra, 4(sp); addi sp, sp, 8
+    ret
+
+tp_chk_notes:
+    /* 2. If active_app == 4 (Notes editor), handle multi-line typing into note_buf (up to 160 bytes) */
     la t0, active_app; lw t1, 0(t0); li t2, 4; bne t1, t2, tp_shell
     li t2, 27; beq a0, t2, tp_note_esc
     la t0, note_len; lw t1, 0(t0)
-    li t2, 8; beq a0, t2, tp_note_bs
+    li t2, 8;  beq a0, t2, tp_note_bs
+    li t2, 10; beq a0, t2, tp_note_nl
+    li t2, 13; beq a0, t2, tp_note_nl
     li t2, 32; blt a0, t2, tp_done
-    li t2, 40; bge t1, t2, tp_done
+    li t2, 160; bge t1, t2, tp_done
     la t3, note_buf; add t3, t3, t1
     sb a0, 0(t3); sb zero, 1(t3)
+    addi t1, t1, 1; sw t1, 0(t0)
+    la t0, dirty_flag; li t1, 1; sw t1, 0(t0)
+    j tp_done
+tp_note_nl:
+    li t2, 160; bge t1, t2, tp_done
+    la t3, note_buf; add t3, t3, t1
+    li t2, 10; sb t2, 0(t3); sb zero, 1(t3)
     addi t1, t1, 1; sw t1, 0(t0)
     la t0, dirty_flag; li t1, 1; sw t1, 0(t0)
     j tp_done
@@ -796,7 +952,7 @@ tp_bs:
     la t0, dirty_flag; li t1, 1; sw t1, 0(t0)
     j tp_done
 tp_exec:
-    /* Command match on first char: h/t/a/c + f/m/n/s + g=theme + j/k/w/d/1..5 + o=menu x=ctx z=max */
+    /* Command match on first char: h/t/a/c + f/m/n/s + g=theme + j/k/w/d/1..5 + o=menu x=ctx z=max p=spot u=cc v=move */
     la t3, term_buf
     lbu t4, 0(t3)
     li t5, 'h'; beq t4, t5, ex_health
@@ -820,6 +976,9 @@ tp_exec:
     li t5, 'o'; beq t4, t5, ex_menu_tog
     li t5, 'x'; beq t4, t5, ex_ctx_tog
     li t5, 'z'; beq t4, t5, ex_max_tog
+    li t5, 'p'; beq t4, t5, ex_spot_tog
+    li t5, 'u'; beq t4, t5, ex_cc_tog
+    li t5, 'v'; beq t4, t5, ex_win_move
     la t0, active_app; sw zero, 0(t0)
     la t0, cmd_status; li t5, 1; sw t5, 0(t0); j ex_clr_buf
 ex_health:    la t0, active_app; sw zero, 0(t0); la t0, cmd_status; li t5, 1; sw t5, 0(t0); j ex_clr_buf
@@ -881,22 +1040,113 @@ ex_cat_go:
 ex_menu_tog:
     la t0, menu_open; lw t5, 0(t0); xori t5, t5, 1; sw t5, 0(t0)
     la t0, ctx_open; sw zero, 0(t0)
+    la t0, cc_open; sw zero, 0(t0)
+    la t0, spot_open; sw zero, 0(t0)
     j ex_clr_buf
 ex_ctx_tog:
     la t0, ctx_open; lw t5, 0(t0); xori t5, t5, 1; sw t5, 0(t0)
     la t0, menu_open; sw zero, 0(t0)
+    la t0, cc_open; sw zero, 0(t0)
+    la t0, spot_open; sw zero, 0(t0)
     la t0, ctx_x; li t5, 340; sw t5, 0(t0)
     la t0, ctx_y; li t5, 180; sw t5, 0(t0)
     j ex_clr_buf
 ex_max_tog:
     la t0, win_max; lw t5, 0(t0); xori t5, t5, 1; sw t5, 0(t0)
     la t0, win_hidden; sw zero, 0(t0)
+    j ex_clr_buf
+ex_spot_tog:
+    la t0, spot_open; lw t5, 0(t0); xori t5, t5, 1; sw t5, 0(t0)
+    la t0, menu_open; sw zero, 0(t0)
+    la t0, ctx_open; sw zero, 0(t0)
+    la t0, cc_open; sw zero, 0(t0)
+    la t0, spot_len; sw zero, 0(t0)
+    la t0, spot_buf; sb zero, 0(t0)
+    j ex_clr_buf
+ex_cc_tog:
+    la t0, cc_open; lw t5, 0(t0); xori t5, t5, 1; sw t5, 0(t0)
+    la t0, menu_open; sw zero, 0(t0)
+    la t0, ctx_open; sw zero, 0(t0)
+    la t0, spot_open; sw zero, 0(t0)
+    j ex_clr_buf
+ex_win_move:
+    /* Cycle window position: (28,48) -> (76,62) -> (18,54) -> (28,48) */
+    la t0, win_x; lw t5, 0(t0)
+    la t1, win_y
+    li t6, 28; beq t5, t6, 1f
+    li t6, 76; beq t5, t6, 2f
+    li t5, 28; sw t5, 0(t0)
+    li t5, 48; sw t5, 0(t1)
+    j ex_clr_buf
+1:  li t5, 76; sw t5, 0(t0)
+    li t5, 62; sw t5, 0(t1)
+    j ex_clr_buf
+2:  li t5, 18; sw t5, 0(t0)
+    li t5, 54; sw t5, 0(t1)
 ex_clr_buf:
     la t0, term_len; sw zero, 0(t0)
     la t3, term_buf; sb zero, 0(t3)
     la t0, dirty_flag; li t1, 1; sw t1, 0(t0)
 tp_done:
     ret
+
+/* open_spotlight() -> open Spotlight overlay cleanly with reset query */
+open_spotlight:
+    la t0, spot_open; li t1, 1; sw t1, 0(t0)
+    la t0, spot_len; sw zero, 0(t0)
+    la t0, spot_buf; sb zero, 0(t0)
+    la t0, menu_open; sw zero, 0(t0)
+    la t0, ctx_open; sw zero, 0(t0)
+    la t0, cc_open; sw zero, 0(t0)
+    la t0, dirty_flag; li t1, 1; sw t1, 0(t0)
+    ret
+
+/* spot_launch_row(row_idx 0..3) -> jump to matched app or file & close Spotlight */
+spot_launch_row:
+    slli t0, a0, 2
+    la t1, spot_row_type; add t1, t1, t0; lw t2, 0(t1)
+    la t1, spot_row_id;   add t1, t1, t0; lw t3, 0(t1)
+    bnez t2, 1f
+    /* App */
+    la t0, active_app; sw t3, 0(t0)
+    j 2f
+1:  /* File */
+    la t0, active_app; li t4, 1; sw t4, 0(t0)
+    la t0, finder_cat; sw zero, 0(t0)
+    la t0, file_sel; sw t3, 0(t0)
+2:  la t0, win_hidden; sw zero, 0(t0)
+    la t0, spot_open; sw zero, 0(t0)
+    la t0, dirty_flag; li t4, 1; sw t4, 0(t0)
+    ret
+
+/* str_contains_ci(haystack a0, needle a1) -> returns 1 if needle occurs in haystack (case-insensitive) */
+str_contains_ci:
+    lbu t0, 0(a1)
+    beqz t0, sci_yes            /* empty needle matches everything */
+sci_outer:
+    lbu t0, 0(a0)
+    beqz t0, sci_no
+    mv t1, a0                   /* h */
+    mv t2, a1                   /* n */
+sci_inner:
+    lbu t3, 0(t2)
+    beqz t3, sci_yes            /* reached end of needle -> match! */
+    lbu t4, 0(t1)
+    beqz t4, sci_no             /* haystack ended early */
+    /* lowercase both t3 and t4 */
+    li t5, 'A'; blt t3, t5, 1f; li t5, 'Z'; bgt t3, t5, 1f; addi t3, t3, 32
+1:  li t5, 'A'; blt t4, t5, 2f; li t5, 'Z'; bgt t4, t5, 2f; addi t4, t4, 32
+2:  bne t3, t4, sci_next
+    addi t1, t1, 1
+    addi t2, t2, 1
+    j sci_inner
+sci_next:
+    addi a0, a0, 1
+    j sci_outer
+sci_yes:
+    li a0, 1; ret
+sci_no:
+    li a0, 0; ret
 
 /* Format unsigned integer a0 into decimal ASCII buffer at a1 (null-terminated) */
 fmt_u32:
@@ -1286,8 +1536,8 @@ fb_draw_cursor:
 
 /* --- Full Render & Dynamic Dirty Redraw --- */
 fb_render_full:
-    addi sp, sp, -24
-    sw ra, 20(sp); sw s0, 16(sp); sw s1, 12(sp); sw s2, 8(sp); sw s3, 4(sp)
+    addi sp, sp, -32
+    sw ra, 28(sp); sw s0, 24(sp); sw s1, 20(sp); sw s2, 16(sp); sw s3, 12(sp); sw s10, 8(sp); sw s11, 4(sp)
 
     /* 1. Vibrant pure-Dit gradient wallpaper (switches live by theme_id) */
     la t0, theme_id; lw s3, 0(t0)
@@ -1305,6 +1555,10 @@ wp_put:
     sw a0, 0(s2); addi s2, s2, 4; addi s0, s0, 1; j 2b
 4:  addi s1, s1, 1; j 1b
 3:
+    /* Load live window drag delta: s10 = win_x - 28, s11 = win_y - 48 */
+    la t0, win_x; lw s10, 0(t0); addi s10, s10, -28
+    la t0, win_y; lw s11, 0(t0); addi s11, s11, -48
+
     /* 2. Frosted-glass top menu bar + live CLINT mtime clock */
     li a0, 0; li a1, 0; li a2, 640; li a3, 28; li a4, 0; li a5, 0xFF0F172A; li a6, 175; li a7, 0xFF94A3B8
     call fb_glass_rect
@@ -1317,15 +1571,15 @@ wp_put:
     li a0, 588; li a1, 10; la a2, num_buf; li a3, 0xFFFFFFFF; li a4, 1; call fb_puts_aa
     li a0, 608; li a1, 10; la a2, s_sec_u; li a3, 0xFF94A3B8; li a4, 1; call fb_puts_aa
 
-    /* 3. Soft drop shadow + Left frosted-glass Main App Window */
-    li a0, 32; li a1, 56; li a2, 384; li a3, 324; li a4, 18; li a5, 52; call fb_shadow_rect
-    li a0, 28; li a1, 48; li a2, 384; li a3, 324; li a4, 16; li a5, 0xFF0F172A; li a6, 188; li a7, 0xFFFFFFFF
+    /* 3. Soft drop shadow + Left frosted-glass Main App Window (shifted by s10, s11) */
+    addi a0, s10, 32; addi a1, s11, 56; li a2, 384; li a3, 324; li a4, 18; li a5, 52; call fb_shadow_rect
+    addi a0, s10, 28; addi a1, s11, 48; li a2, 384; li a3, 324; li a4, 16; li a5, 0xFF0F172A; li a6, 188; li a7, 0xFFFFFFFF
     call fb_glass_rect
-    li a0, 28; li a1, 48; li a2, 384; li a3, 32; li a4, 14; li a5, 0xFF334155; li a6, 105; li a7, 0xFFFFFFFF
+    addi a0, s10, 28; addi a1, s11, 48; li a2, 384; li a3, 32; li a4, 14; li a5, 0xFF334155; li a6, 105; li a7, 0xFFFFFFFF
     call fb_glass_rect
-    li a0, 48; li a1, 64; li a2, 5; li a3, 0xFFFF5F57; call fb_circle_aa
-    li a0, 66; li a1, 64; li a2, 5; li a3, 0xFFFEBC2E; call fb_circle_aa
-    li a0, 84; li a1, 64; li a2, 5; li a3, 0xFF28C840; call fb_circle_aa
+    addi a0, s10, 48; addi a1, s11, 64; li a2, 5; li a3, 0xFFFF5F57; call fb_circle_aa
+    addi a0, s10, 66; addi a1, s11, 64; li a2, 5; li a3, 0xFFFEBC2E; call fb_circle_aa
+    addi a0, s10, 84; addi a1, s11, 64; li a2, 5; li a3, 0xFF28C840; call fb_circle_aa
 
     /* Dynamic window title per active_app */
     la t0, active_app; lw t1, 0(t0)
@@ -1335,7 +1589,7 @@ wp_put:
 12: li t2, 3; bne t1, t2, 13f; la a2, s_mon_title;   j 16f
 13: li t2, 4; bne t1, t2, 14f; la a2, s_notes_title; j 16f
 14: li t2, 5; bne t1, t2, 16f; la a2, s_set_title
-16: li a0, 104; li a1, 60; li a3, 0xFFF1F5F9; li a4, 1; call fb_puts_aa
+16: addi a0, s10, 104; addi a1, s11, 60; li a3, 0xFFF1F5F9; li a4, 1; call fb_puts_aa
 
     /* 4. Right-top soft shadow + frosted-glass DitAI HUD Card */
     li a0, 432; li a1, 56; li a2, 184; li a3, 180; li a4, 18; li a5, 48; call fb_shadow_rect
@@ -1415,9 +1669,18 @@ wp_put:
     addi a0, s0, 12; addi a1, s1, 52; la a2, s_cx_2; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
     addi a0, s0, 12; addi a1, s1, 73; la a2, s_cx_3; li a3, 0xFF4ADE80; li a4, 1; call fb_puts_aa
 62:
+    /* 10. Control Center Popover (cc_open == 1) */
+    la t0, cc_open; lw t1, 0(t0); beqz t1, 63f
+    call fb_draw_cc
+63:
+    /* 11. Floating Spotlight Search Overlay (spot_open == 1) */
+    la t0, spot_open; lw t1, 0(t0); beqz t1, 64f
+    call fb_draw_spotlight
+64:
     call fb_draw_cursor
 
-    lw s3, 4(sp); lw s2, 8(sp); lw s1, 12(sp); lw s0, 16(sp); lw ra, 20(sp); addi sp, sp, 24
+    lw s11, 4(sp); lw s10, 8(sp); lw s3, 12(sp); lw s2, 16(sp); lw s1, 20(sp); lw s0, 24(sp); lw ra, 28(sp)
+    addi sp, sp, 32
     ret
 
 fb_render_dynamic:
@@ -1444,76 +1707,76 @@ fb_render_dynamic_text:
     li t2, 5; beq t1, t2, app_settings
 
 app_shell:
-    li a0, 44; li a1, 96;  la a2, s_t1; li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
-    li a0, 44; li a1, 114; la a2, s_t2; li a3, 0xFF4ADE80; li a4, 1; call fb_puts_aa
-    li a0, 44; li a1, 138; la a2, s_t3; li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
-    li a0, 44; li a1, 156; la a2, s_t4; li a3, 0xFF4ADE80; li a4, 1; call fb_puts_aa
-    li a0, 44; li a1, 174; la a2, s_t5; li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
-    li a0, 44; li a1, 198; la a2, s_t8; li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
-    li a0, 44; li a1, 216; la a2, s_t9; li a3, 0xFFFCA5A5; li a4, 1; call fb_puts_aa
+    addi a0, s10, 44; addi a1, s11, 96;  la a2, s_t1; li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
+    addi a0, s10, 44; addi a1, s11, 114; la a2, s_t2; li a3, 0xFF4ADE80; li a4, 1; call fb_puts_aa
+    addi a0, s10, 44; addi a1, s11, 138; la a2, s_t3; li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
+    addi a0, s10, 44; addi a1, s11, 156; la a2, s_t4; li a3, 0xFF4ADE80; li a4, 1; call fb_puts_aa
+    addi a0, s10, 44; addi a1, s11, 174; la a2, s_t5; li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
+    addi a0, s10, 44; addi a1, s11, 198; la a2, s_t8; li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
+    addi a0, s10, 44; addi a1, s11, 216; la a2, s_t9; li a3, 0xFFFCA5A5; li a4, 1; call fb_puts_aa
 
     la t0, cmd_status; lw t1, 0(t0)
     beqz t1, 10f
     li t2, 1; beq t1, t2, 1f
     li t2, 2; beq t1, t2, 2f
     li t2, 3; beq t1, t2, 3f
-    li a0, 44; li a1, 250; la a2, s_r_test; li a3, 0xFF4ADE80; li a4, 1; call fb_puts_aa; j 10f
-1:  li a0, 44; li a1, 250; la a2, s_r_hlth; li a3, 0xFF4ADE80; li a4, 1; call fb_puts_aa; j 10f
-2:  li a0, 44; li a1, 250; la a2, s_r_read; li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa; j 10f
-3:  li a0, 44; li a1, 250; la a2, s_r_safe; li a3, 0xFF86EFAC; li a4, 1; call fb_puts_aa
+    addi a0, s10, 44; addi a1, s11, 250; la a2, s_r_test; li a3, 0xFF4ADE80; li a4, 1; call fb_puts_aa; j 10f
+1:  addi a0, s10, 44; addi a1, s11, 250; la a2, s_r_hlth; li a3, 0xFF4ADE80; li a4, 1; call fb_puts_aa; j 10f
+2:  addi a0, s10, 44; addi a1, s11, 250; la a2, s_r_read; li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa; j 10f
+3:  addi a0, s10, 44; addi a1, s11, 250; la a2, s_r_safe; li a3, 0xFF86EFAC; li a4, 1; call fb_puts_aa
 10:
-    li a0, 44; li a1, 286; la a2, s_t10; li a3, 0xFFC4B5FD; li a4, 1; call fb_puts_aa
-    li a0, 44; li a1, 304; la a2, s_t11; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
-    li a0, 44; li a1, 336; la a2, s_prompt; li a3, 0xFF4ADE80; li a4, 1; call fb_puts_aa
-    li a0, 86; li a1, 336; la a2, term_buf; li a3, 0xFFFFFFFF; li a4, 1; call fb_puts_aa
+    addi a0, s10, 44; addi a1, s11, 286; la a2, s_t10; li a3, 0xFFC4B5FD; li a4, 1; call fb_puts_aa
+    addi a0, s10, 44; addi a1, s11, 304; la a2, s_t11; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+    addi a0, s10, 44; addi a1, s11, 336; la a2, s_prompt; li a3, 0xFF4ADE80; li a4, 1; call fb_puts_aa
+    addi a0, s10, 86; addi a1, s11, 336; la a2, term_buf; li a3, 0xFFFFFFFF; li a4, 1; call fb_puts_aa
     /* Visible block cursor directly after typed text */
     la t0, term_len; lw t1, 0(t0)
-    li t2, 6; mul t1, t1, t2; addi a0, t1, 88
-    li a1, 335; li a2, 6; li a3, 10; li a4, 0xFF7DD3FC; call fb_rect_fill
+    li t2, 6; mul t1, t1, t2; addi a0, t1, 88; add a0, a0, s10
+    addi a1, s11, 335; li a2, 6; li a3, 10; li a4, 0xFF7DD3FC; call fb_rect_fill
     j dyn_done
 
 app_files:
     /* --- Finder Toolbar buttons in window header (+New & Del) --- */
-    li a0, 288; li a1, 53; li a2, 54; li a3, 22; li a4, 7; li a5, 0xFF0284C7; li a6, 210; li a7, 0xFFFFFFFF
+    addi a0, s10, 288; addi a1, s11, 53; li a2, 54; li a3, 22; li a4, 7; li a5, 0xFF0284C7; li a6, 210; li a7, 0xFFFFFFFF
     call fb_glass_rect
-    li a0, 297; li a1, 59; la a2, s_fb_new; li a3, 0xFFFFFFFF; li a4, 1; call fb_puts_aa
-    li a0, 348; li a1, 53; li a2, 48; li a3, 22; li a4, 7; li a5, 0xFF334155; li a6, 190; li a7, 0xFFFFFFFF
+    addi a0, s10, 297; addi a1, s11, 59; la a2, s_fb_new; li a3, 0xFFFFFFFF; li a4, 1; call fb_puts_aa
+    addi a0, s10, 348; addi a1, s11, 53; li a2, 48; li a3, 22; li a4, 7; li a5, 0xFF334155; li a6, 190; li a7, 0xFFFFFFFF
     call fb_glass_rect
-    li a0, 362; li a1, 59; la a2, s_fb_del; li a3, 0xFFFCA5A5; li a4, 1; call fb_puts_aa
+    addi a0, s10, 362; addi a1, s11, 59; la a2, s_fb_del; li a3, 0xFFFCA5A5; li a4, 1; call fb_puts_aa
 
     /* --- Left macOS Finder Sidebar (x: 29..136) + vertical hairline divider --- */
-    li a0, 29; li a1, 80; li a2, 108; li a3, 290; li a4, 12; li a5, 0xFF0B1220; li a6, 120; li a7, 0xFFFFFFFF
+    addi a0, s10, 29; addi a1, s11, 80; li a2, 108; li a3, 290; li a4, 12; li a5, 0xFF0B1220; li a6, 120; li a7, 0xFFFFFFFF
     call fb_glass_rect
-    li a0, 137; li a1, 80; li a2, 1; li a3, 291; li a4, 0xFF334155; call fb_rect_fill
-    li a0, 40; li a1, 93; la a2, s_sb_hdr; li a3, 0xFF94A3B8; li a4, 1; call fb_puts_aa
+    addi a0, s10, 137; addi a1, s11, 80; li a2, 1; li a3, 291; li a4, 0xFF334155; call fb_rect_fill
+    addi a0, s10, 40; addi a1, s11, 93; la a2, s_sb_hdr; li a3, 0xFF94A3B8; li a4, 1; call fb_puts_aa
 
     /* Active sidebar highlight pill (finder_cat: 0..4) */
     la t0, finder_cat; lw t1, 0(t0)
-    li t2, 22; mul t1, t1, t2; addi a1, t1, 111
-    li a0, 35; li a2, 96; li a3, 20; li a4, 6; li a5, 0xFF334155; li a6, 195; li a7, 0xFF94A3B8
+    li t2, 22; mul t1, t1, t2; addi a1, t1, 111; add a1, a1, s11
+    addi a0, s10, 35; li a2, 96; li a3, 20; li a4, 6; li a5, 0xFF334155; li a6, 195; li a7, 0xFF94A3B8
     call fb_glass_rect
 
     /* Sidebar items with tiny colored Finder dots */
-    li a0, 44; li a1, 121; li a2, 3; li a3, 0xFF38BDF8; call fb_circle_aa
-    li a0, 52; li a1, 117; la a2, s_sb_0; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
-    li a0, 44; li a1, 143; li a2, 3; li a3, 0xFF4ADE80; call fb_circle_aa
-    li a0, 52; li a1, 139; la a2, s_sb_1; li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
-    li a0, 44; li a1, 165; li a2, 3; li a3, 0xFFFBBF24; call fb_circle_aa
-    li a0, 52; li a1, 161; la a2, s_sb_2; li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
-    li a0, 44; li a1, 187; li a2, 3; li a3, 0xFFC084FC; call fb_circle_aa
-    li a0, 52; li a1, 183; la a2, s_sb_3; li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
-    li a0, 44; li a1, 209; li a2, 3; li a3, 0xFF60A5FA; call fb_circle_aa
-    li a0, 52; li a1, 205; la a2, s_sb_4; li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
+    addi a0, s10, 44; addi a1, s11, 121; li a2, 3; li a3, 0xFF38BDF8; call fb_circle_aa
+    addi a0, s10, 52; addi a1, s11, 117; la a2, s_sb_0; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
+    addi a0, s10, 44; addi a1, s11, 143; li a2, 3; li a3, 0xFF4ADE80; call fb_circle_aa
+    addi a0, s10, 52; addi a1, s11, 139; la a2, s_sb_1; li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
+    addi a0, s10, 44; addi a1, s11, 165; li a2, 3; li a3, 0xFFFBBF24; call fb_circle_aa
+    addi a0, s10, 52; addi a1, s11, 161; la a2, s_sb_2; li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
+    addi a0, s10, 44; addi a1, s11, 187; li a2, 3; li a3, 0xFFC084FC; call fb_circle_aa
+    addi a0, s10, 52; addi a1, s11, 183; la a2, s_sb_3; li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
+    addi a0, s10, 44; addi a1, s11, 209; li a2, 3; li a3, 0xFF60A5FA; call fb_circle_aa
+    addi a0, s10, 52; addi a1, s11, 205; la a2, s_sb_4; li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
 
     /* Sidebar Locations label at bottom */
-    li a0, 40; li a1, 250; la a2, s_sb_loc; li a3, 0xFF94A3B8; li a4, 1; call fb_puts_aa
-    li a0, 44; li a1, 276; li a2, 3; li a3, 0xFF22C55E; call fb_circle_aa
-    li a0, 52; li a1, 272; la a2, s_sb_disk; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+    addi a0, s10, 40; addi a1, s11, 250; la a2, s_sb_loc; li a3, 0xFF94A3B8; li a4, 1; call fb_puts_aa
+    addi a0, s10, 44; addi a1, s11, 276; li a2, 3; li a3, 0xFF22C55E; call fb_circle_aa
+    addi a0, s10, 52; addi a1, s11, 272; la a2, s_sb_disk; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
 
     /* --- Right Finder List Header --- */
-    li a0, 152; li a1, 93;  la a2, s_fh_n; li a3, 0xFF94A3B8; li a4, 1; call fb_puts_aa
-    li a0, 326; li a1, 93;  la a2, s_fh_s; li a3, 0xFF94A3B8; li a4, 1; call fb_puts_aa
-    li a0, 144; li a1, 108; li a2, 256; li a3, 1; li a4, 0xFF334155; call fb_rect_fill
+    addi a0, s10, 152; addi a1, s11, 93;  la a2, s_fh_n; li a3, 0xFF94A3B8; li a4, 1; call fb_puts_aa
+    addi a0, s10, 326; addi a1, s11, 93;  la a2, s_fh_s; li a3, 0xFF94A3B8; li a4, 1; call fb_puts_aa
+    addi a0, s10, 144; addi a1, s11, 108; li a2, 256; li a3, 1; li a4, 0xFF334155; call fb_rect_fill
 
     /* Filter dispatch by finder_cat */
     la t0, finder_cat; lw t1, 0(t0)
@@ -1526,84 +1789,84 @@ fc_all:
     /* Selected row highlight (0..6 max visible in All Files) */
     la t0, file_sel; lw t1, 0(t0)
     li t2, 6; ble t1, t2, 50f; li t1, 6
-50: li t2, 20; mul t1, t1, t2; addi a1, t1, 113
-    li a0, 144; li a2, 256; li a3, 19; li a4, 6; li a5, 0xFF0284C7; li a6, 130; li a7, 0xFF7DD3FC
+50: li t2, 20; mul t1, t1, t2; addi a1, t1, 113; add a1, a1, s11
+    addi a0, s10, 144; li a2, 256; li a3, 19; li a4, 6; li a5, 0xFF0284C7; li a6, 130; li a7, 0xFF7DD3FC
     call fb_glass_rect
 
-    li a0, 154; li a1, 122; li a2, 3; li a3, 0xFF4ADE80; call fb_circle_aa
-    li a0, 164; li a1, 118; la a2, s_fn_0; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
-    li a0, 326; li a1, 118; la a2, s_fs_0; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+    addi a0, s10, 154; addi a1, s11, 122; li a2, 3; li a3, 0xFF4ADE80; call fb_circle_aa
+    addi a0, s10, 164; addi a1, s11, 118; la a2, s_fn_0; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
+    addi a0, s10, 326; addi a1, s11, 118; la a2, s_fs_0; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
 
-    li a0, 154; li a1, 142; li a2, 3; li a3, 0xFFC084FC; call fb_circle_aa
-    li a0, 164; li a1, 138; la a2, s_fn_1; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
-    li a0, 326; li a1, 138; la a2, s_fs_1; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+    addi a0, s10, 154; addi a1, s11, 142; li a2, 3; li a3, 0xFFC084FC; call fb_circle_aa
+    addi a0, s10, 164; addi a1, s11, 138; la a2, s_fn_1; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
+    addi a0, s10, 326; addi a1, s11, 138; la a2, s_fs_1; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
 
-    li a0, 154; li a1, 162; li a2, 3; li a3, 0xFF94A3B8; call fb_circle_aa
-    li a0, 164; li a1, 158; la a2, s_fn_2; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
-    li a0, 326; li a1, 158; la a2, s_fs_2; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+    addi a0, s10, 154; addi a1, s11, 162; li a2, 3; li a3, 0xFF94A3B8; call fb_circle_aa
+    addi a0, s10, 164; addi a1, s11, 158; la a2, s_fn_2; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
+    addi a0, s10, 326; addi a1, s11, 158; la a2, s_fs_2; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
 
-    li a0, 154; li a1, 182; li a2, 3; li a3, 0xFFFBBF24; call fb_circle_aa
-    li a0, 164; li a1, 178; la a2, s_fn_3; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
-    li a0, 326; li a1, 178; la a2, s_fs_3; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+    addi a0, s10, 154; addi a1, s11, 182; li a2, 3; li a3, 0xFFFBBF24; call fb_circle_aa
+    addi a0, s10, 164; addi a1, s11, 178; la a2, s_fn_3; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
+    addi a0, s10, 326; addi a1, s11, 178; la a2, s_fs_3; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
 
-    li a0, 154; li a1, 202; li a2, 3; li a3, 0xFF60A5FA; call fb_circle_aa
-    li a0, 164; li a1, 198; la a2, s_fn_4; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
-    li a0, 326; li a1, 198; la a2, s_fs_4; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+    addi a0, s10, 154; addi a1, s11, 202; li a2, 3; li a3, 0xFF60A5FA; call fb_circle_aa
+    addi a0, s10, 164; addi a1, s11, 198; la a2, s_fn_4; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
+    addi a0, s10, 326; addi a1, s11, 198; la a2, s_fs_4; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
 
-    li a0, 154; li a1, 222; li a2, 3; li a3, 0xFF60A5FA; call fb_circle_aa
-    li a0, 164; li a1, 218; la a2, s_fn_5; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
-    li a0, 326; li a1, 218; la a2, s_fs_5; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+    addi a0, s10, 154; addi a1, s11, 222; li a2, 3; li a3, 0xFF60A5FA; call fb_circle_aa
+    addi a0, s10, 164; addi a1, s11, 218; la a2, s_fn_5; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
+    addi a0, s10, 326; addi a1, s11, 218; la a2, s_fs_5; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
 
     /* Optional live user-created file row (user_files >= 1) */
     la t0, user_files; lw t1, 0(t0)
     beqz t1, fc_preview
-    li a0, 154; li a1, 242; li a2, 3; li a3, 0xFF38BDF8; call fb_circle_aa
-    li a0, 164; li a1, 238; la a2, s_fn_u; li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
-    li a0, 326; li a1, 238; la a2, s_fs_u; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+    addi a0, s10, 154; addi a1, s11, 242; li a2, 3; li a3, 0xFF38BDF8; call fb_circle_aa
+    addi a0, s10, 164; addi a1, s11, 238; la a2, s_fn_u; li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
+    addi a0, s10, 326; addi a1, s11, 238; la a2, s_fs_u; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
     j fc_preview
 
 fc_boot:
-    li a0, 144; li a1, 113; li a2, 256; li a3, 19; li a4, 6; li a5, 0xFF0284C7; li a6, 130; li a7, 0xFF7DD3FC
+    addi a0, s10, 144; addi a1, s11, 113; li a2, 256; li a3, 19; li a4, 6; li a5, 0xFF0284C7; li a6, 130; li a7, 0xFF7DD3FC
     call fb_glass_rect
-    li a0, 154; li a1, 122; li a2, 3; li a3, 0xFF4ADE80; call fb_circle_aa
-    li a0, 164; li a1, 118; la a2, s_fn_0; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
-    li a0, 326; li a1, 118; la a2, s_fs_0; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+    addi a0, s10, 154; addi a1, s11, 122; li a2, 3; li a3, 0xFF4ADE80; call fb_circle_aa
+    addi a0, s10, 164; addi a1, s11, 118; la a2, s_fn_0; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
+    addi a0, s10, 326; addi a1, s11, 118; la a2, s_fs_0; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
     j fc_preview
 
 fc_apps:
-    li a0, 144; li a1, 113; li a2, 256; li a3, 19; li a4, 6; li a5, 0xFF0284C7; li a6, 130; li a7, 0xFF7DD3FC
+    addi a0, s10, 144; addi a1, s11, 113; li a2, 256; li a3, 19; li a4, 6; li a5, 0xFF0284C7; li a6, 130; li a7, 0xFF7DD3FC
     call fb_glass_rect
-    li a0, 154; li a1, 122; li a2, 3; li a3, 0xFFFBBF24; call fb_circle_aa
-    li a0, 164; li a1, 118; la a2, s_fn_3; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
-    li a0, 326; li a1, 118; la a2, s_fs_3; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+    addi a0, s10, 154; addi a1, s11, 122; li a2, 3; li a3, 0xFFFBBF24; call fb_circle_aa
+    addi a0, s10, 164; addi a1, s11, 118; la a2, s_fn_3; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
+    addi a0, s10, 326; addi a1, s11, 118; la a2, s_fs_3; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
     j fc_preview
 
 fc_cfg:
-    li a0, 144; li a1, 113; li a2, 256; li a3, 19; li a4, 6; li a5, 0xFF0284C7; li a6, 130; li a7, 0xFF7DD3FC
+    addi a0, s10, 144; addi a1, s11, 113; li a2, 256; li a3, 19; li a4, 6; li a5, 0xFF0284C7; li a6, 130; li a7, 0xFF7DD3FC
     call fb_glass_rect
-    li a0, 154; li a1, 122; li a2, 3; li a3, 0xFFC084FC; call fb_circle_aa
-    li a0, 164; li a1, 118; la a2, s_fn_1; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
-    li a0, 326; li a1, 118; la a2, s_fs_1; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
-    li a0, 154; li a1, 142; li a2, 3; li a3, 0xFF94A3B8; call fb_circle_aa
-    li a0, 164; li a1, 138; la a2, s_fn_2; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
-    li a0, 326; li a1, 138; la a2, s_fs_2; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+    addi a0, s10, 154; addi a1, s11, 122; li a2, 3; li a3, 0xFFC084FC; call fb_circle_aa
+    addi a0, s10, 164; addi a1, s11, 118; la a2, s_fn_1; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
+    addi a0, s10, 326; addi a1, s11, 118; la a2, s_fs_1; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+    addi a0, s10, 154; addi a1, s11, 142; li a2, 3; li a3, 0xFF94A3B8; call fb_circle_aa
+    addi a0, s10, 164; addi a1, s11, 138; la a2, s_fn_2; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
+    addi a0, s10, 326; addi a1, s11, 138; la a2, s_fs_2; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
     j fc_preview
 
 fc_dev:
-    li a0, 144; li a1, 113; li a2, 256; li a3, 19; li a4, 6; li a5, 0xFF0284C7; li a6, 130; li a7, 0xFF7DD3FC
+    addi a0, s10, 144; addi a1, s11, 113; li a2, 256; li a3, 19; li a4, 6; li a5, 0xFF0284C7; li a6, 130; li a7, 0xFF7DD3FC
     call fb_glass_rect
-    li a0, 154; li a1, 122; li a2, 3; li a3, 0xFF60A5FA; call fb_circle_aa
-    li a0, 164; li a1, 118; la a2, s_fn_4; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
-    li a0, 326; li a1, 118; la a2, s_fs_4; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
-    li a0, 154; li a1, 142; li a2, 3; li a3, 0xFF60A5FA; call fb_circle_aa
-    li a0, 164; li a1, 138; la a2, s_fn_5; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
-    li a0, 326; li a1, 138; la a2, s_fs_5; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+    addi a0, s10, 154; addi a1, s11, 122; li a2, 3; li a3, 0xFF60A5FA; call fb_circle_aa
+    addi a0, s10, 164; addi a1, s11, 118; la a2, s_fn_4; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
+    addi a0, s10, 326; addi a1, s11, 118; la a2, s_fs_4; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+    addi a0, s10, 154; addi a1, s11, 142; li a2, 3; li a3, 0xFF60A5FA; call fb_circle_aa
+    addi a0, s10, 164; addi a1, s11, 138; la a2, s_fn_5; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
+    addi a0, s10, 326; addi a1, s11, 138; la a2, s_fs_5; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
 
 fc_preview:
     /* --- Quick Look Preview Card (bottom-right of Finder) --- */
-    li a0, 144; li a1, 266; li a2, 256; li a3, 66; li a4, 10; li a5, 0xFF1E293B; li a6, 175; li a7, 0xFFFFFFFF
+    addi a0, s10, 144; addi a1, s11, 266; li a2, 256; li a3, 66; li a4, 10; li a5, 0xFF1E293B; li a6, 175; li a7, 0xFFFFFFFF
     call fb_glass_rect
-    li a0, 154; li a1, 275; la a2, s_fp_hdr; li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
+    addi a0, s10, 154; addi a1, s11, 275; la a2, s_fp_hdr; li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
 
     la t0, finder_cat; lw t4, 0(t0)
     la t0, file_sel; lw t1, 0(t0)
@@ -1621,74 +1884,222 @@ fc_preview:
 51: li t2, 6; bne t1, t2, 46f; la a2, s_fp_u; la t3, s_fq_u
 46:
     addi sp, sp, -4; sw t3, 0(sp)
-    li a0, 154; li a1, 293; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
+    addi a0, s10, 154; addi a1, s11, 293; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
     lw a2, 0(sp); addi sp, sp, 4
-    li a0, 154; li a1, 311; li a3, 0xFF94A3B8; li a4, 1; call fb_puts_aa
+    addi a0, s10, 154; addi a1, s11, 311; li a3, 0xFF94A3B8; li a4, 1; call fb_puts_aa
 
     /* Bottom Finder status bar */
-    li a0, 148; li a1, 344; la a2, s_fl_ft; li a3, 0xFF94A3B8; li a4, 1; call fb_puts_aa
+    addi a0, s10, 148; addi a1, s11, 344; la a2, s_fl_ft; li a3, 0xFF94A3B8; li a4, 1; call fb_puts_aa
     j dyn_done
 
 app_agent:
-    li a0, 44; li a1, 96;  la a2, s_ag_hdr; li a3, 0xFFC4B5FD; li a4, 1; call fb_puts_aa
-    li a0, 44; li a1, 120; la a2, s_ag_1;   li a3, 0xFF4ADE80; li a4, 1; call fb_puts_aa
-    li a0, 44; li a1, 144; la a2, s_ag_2;   li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
-    li a0, 44; li a1, 168; la a2, s_ag_3;   li a3, 0xFFFCA5A5; li a4, 1; call fb_puts_aa
-    li a0, 44; li a1, 212; la a2, s_ag_4;   li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
-    li a0, 44; li a1, 236; la a2, s_ag_5;   li a3, 0xFF86EFAC; li a4, 1; call fb_puts_aa
-    li a0, 44; li a1, 336; la a2, s_hint_d; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+    addi a0, s10, 44; addi a1, s11, 96;  la a2, s_ag_hdr; li a3, 0xFFC4B5FD; li a4, 1; call fb_puts_aa
+    addi a0, s10, 44; addi a1, s11, 120; la a2, s_ag_1;   li a3, 0xFF4ADE80; li a4, 1; call fb_puts_aa
+    addi a0, s10, 44; addi a1, s11, 144; la a2, s_ag_2;   li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
+    addi a0, s10, 44; addi a1, s11, 168; la a2, s_ag_3;   li a3, 0xFFFCA5A5; li a4, 1; call fb_puts_aa
+    addi a0, s10, 44; addi a1, s11, 212; la a2, s_ag_4;   li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
+    addi a0, s10, 44; addi a1, s11, 236; la a2, s_ag_5;   li a3, 0xFF86EFAC; li a4, 1; call fb_puts_aa
+    addi a0, s10, 44; addi a1, s11, 336; la a2, s_hint_d; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
     j dyn_done
 
 app_monitor:
-    li a0, 44; li a1, 96;  la a2, s_mn_hdr; li a3, 0xFF86EFAC; li a4, 1; call fb_puts_aa
-    li a0, 44; li a1, 120; la a2, s_mn_1;   li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
-    li a0, 44; li a1, 138; li a2, 190; li a3, 10; li a4, 0xFF22C55E; call fb_rect_fill
-    li a0, 234; li a1, 138; li a2, 120; li a3, 10; li a4, 0xFF334155; call fb_rect_fill
-    li a0, 44; li a1, 164; la a2, s_mn_2;   li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
-    li a0, 44; li a1, 182; li a2, 95; li a3, 10; li a4, 0xFF38BDF8; call fb_rect_fill
-    li a0, 139; li a1, 182; li a2, 215; li a3, 10; li a4, 0xFF334155; call fb_rect_fill
-    li a0, 44; li a1, 214; la a2, s_mn_clk; li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
+    addi a0, s10, 44; addi a1, s11, 96;  la a2, s_mn_hdr; li a3, 0xFF86EFAC; li a4, 1; call fb_puts_aa
+    addi a0, s10, 44; addi a1, s11, 120; la a2, s_mn_1;   li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
+    addi a0, s10, 44; addi a1, s11, 138; li a2, 190; li a3, 10; li a4, 0xFF22C55E; call fb_rect_fill
+    addi a0, s10, 234; addi a1, s11, 138; li a2, 120; li a3, 10; li a4, 0xFF334155; call fb_rect_fill
+    addi a0, s10, 44; addi a1, s11, 164; la a2, s_mn_2;   li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
+    addi a0, s10, 44; addi a1, s11, 182; li a2, 95; li a3, 10; li a4, 0xFF38BDF8; call fb_rect_fill
+    addi a0, s10, 139; addi a1, s11, 182; li a2, 215; li a3, 10; li a4, 0xFF334155; call fb_rect_fill
+    addi a0, s10, 44; addi a1, s11, 214; la a2, s_mn_clk; li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
     la t0, click_count; lw a0, 0(t0); la a1, num_buf; call fmt_u32
-    li a0, 170; li a1, 214; la a2, num_buf; li a3, 0xFFFFFFFF; li a4, 1; call fb_puts_aa
-    li a0, 44; li a1, 240; la a2, s_mn_3;   li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
-    li a0, 44; li a1, 336; la a2, s_hint_d; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+    addi a0, s10, 170; addi a1, s11, 214; la a2, num_buf; li a3, 0xFFFFFFFF; li a4, 1; call fb_puts_aa
+    addi a0, s10, 44; addi a1, s11, 240; la a2, s_mn_3;   li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+    addi a0, s10, 44; addi a1, s11, 336; la a2, s_hint_d; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
     j dyn_done
 
 app_notes:
-    li a0, 44; li a1, 96;  la a2, s_nt_hdr; li a3, 0xFFFDE68A; li a4, 1; call fb_puts_aa
-    li a0, 44; li a1, 118; la a2, s_nt_sub; li a3, 0xFF94A3B8; li a4, 1; call fb_puts_aa
-    /* Live frosted-glass text editor buffer card */
-    li a0, 42; li a1, 138; li a2, 356; li a3, 146; li a4, 12; li a5, 0xFF1E293B; li a6, 185; li a7, 0xFFFFFFFF
+    addi a0, s10, 44; addi a1, s11, 96;  la a2, s_nt_hdr; li a3, 0xFFFDE68A; li a4, 1; call fb_puts_aa
+    addi a0, s10, 44; addi a1, s11, 118; la a2, s_nt_sub; li a3, 0xFF94A3B8; li a4, 1; call fb_puts_aa
+    /* Live frosted-glass multi-line text editor buffer card */
+    addi a0, s10, 42; addi a1, s11, 138; li a2, 356; li a3, 146; li a4, 12; li a5, 0xFF1E293B; li a6, 185; li a7, 0xFFFFFFFF
     call fb_glass_rect
-    li a0, 54; li a1, 152; la a2, note_buf; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
-    /* Live cursor block */
-    la t0, note_len; lw t1, 0(t0)
-    li t2, 6; mul t1, t1, t2; addi a0, t1, 56
-    li a1, 151; li a2, 6; li a3, 12; li a4, 0xFFFBBF24; call fb_rect_fill
-    li a0, 44; li a1, 302; la a2, s_nt_6;   li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
-    li a0, 44; li a1, 336; la a2, s_nt_ft;  li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+
+    /* Render note_buf line by line (y += 18 per newline, soft wrap at right edge) */
+    addi sp, sp, -20
+    sw s0, 16(sp); sw s1, 12(sp); sw s2, 8(sp); sw s3, 4(sp); sw s4, 0(sp)
+    addi s0, s10, 54                /* cur_x */
+    addi s1, s11, 152               /* cur_y */
+    la   s2, note_buf               /* ptr */
+    addi s3, s10, 382               /* right wrap limit */
+    addi s4, s11, 266               /* bottom clip limit */
+nm_loop:
+    lbu a2, 0(s2)
+    beqz a2, nm_cursor
+    li t0, 10                       /* '\n' */
+    beq a2, t0, nm_nl
+    /* Soft wrap if close to right card edge */
+    addi t0, s0, 11
+    ble t0, s3, nm_draw
+    addi s0, s10, 54
+    addi s1, s1, 18
+nm_draw:
+    bgt s1, s4, nm_skip
+    mv a0, s0; mv a1, s1; li a3, 0xFFF8FAFC; li a4, 1
+    call fb_char_aa
+    add s0, s0, a0
+nm_skip:
+    addi s2, s2, 1
+    j nm_loop
+nm_nl:
+    addi s0, s10, 54
+    addi s1, s1, 18
+    addi s2, s2, 1
+    j nm_loop
+nm_cursor:
+    /* Draw active live cursor block at exact (cur_x, cur_y) */
+    bgt s1, s4, nm_done
+    addi a0, s0, 1; addi a1, s1, -1; li a2, 6; li a3, 12; li a4, 0xFFFBBF24
+    call fb_rect_fill
+nm_done:
+    lw s4, 0(sp); lw s3, 4(sp); lw s2, 8(sp); lw s1, 12(sp); lw s0, 16(sp)
+    addi sp, sp, 20
+
+    addi a0, s10, 44; addi a1, s11, 302; la a2, s_nt_6;   li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
+    addi a0, s10, 44; addi a1, s11, 336; la a2, s_nt_ft;  li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
     j dyn_done
 
 app_settings:
-    li a0, 44; li a1, 96;  la a2, s_st_hdr; li a3, 0xFFFB7185; li a4, 1; call fb_puts_aa
-    li a0, 44; li a1, 122; la a2, s_st_1;   li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
-    li a0, 44; li a1, 146; la a2, s_st_2;   li a3, 0xFF4ADE80; li a4, 1; call fb_puts_aa
-    li a0, 44; li a1, 170; la a2, s_st_3;   li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
-    li a0, 44; li a1, 210; la a2, s_st_th;  li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
+    addi a0, s10, 44; addi a1, s11, 96;  la a2, s_st_hdr; li a3, 0xFFFB7185; li a4, 1; call fb_puts_aa
+    addi a0, s10, 44; addi a1, s11, 122; la a2, s_st_1;   li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
+    addi a0, s10, 44; addi a1, s11, 146; la a2, s_st_2;   li a3, 0xFF4ADE80; li a4, 1; call fb_puts_aa
+    addi a0, s10, 44; addi a1, s11, 170; la a2, s_st_3;   li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
+    addi a0, s10, 44; addi a1, s11, 210; la a2, s_st_th;  li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
     la t0, theme_id; lw t1, 0(t0)
     la a2, s_th_0
     li t2, 1; bne t1, t2, 31f; la a2, s_th_1; j 32f
 31: li t2, 2; bne t1, t2, 32f; la a2, s_th_2
-32: li a0, 100; li a1, 210; li a3, 0xFFFDE68A; li a4, 1; call fb_puts_aa
+32: addi a0, s10, 100; addi a1, s11, 210; li a3, 0xFFFDE68A; li a4, 1; call fb_puts_aa
 
     /* Clickable Theme Cycle button (44..220, 290..324) */
-    li a0, 44; li a1, 290; li a2, 176; li a3, 34; li a4, 12; li a5, 0xFF0284C7; li a6, 215; li a7, 0xFFBAE6FD
+    addi a0, s10, 44; addi a1, s11, 290; li a2, 176; li a3, 34; li a4, 12; li a5, 0xFF0284C7; li a6, 215; li a7, 0xFFBAE6FD
     call fb_glass_rect
-    li a0, 74; li a1, 303; la a2, s_st_btn; li a3, 0xFFFFFFFF; li a4, 1; call fb_puts_aa
-    li a0, 44; li a1, 338; la a2, s_hint_d; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+    addi a0, s10, 74; addi a1, s11, 303; la a2, s_st_btn; li a3, 0xFFFFFFFF; li a4, 1; call fb_puts_aa
+    addi a0, s10, 44; addi a1, s11, 338; la a2, s_hint_d; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
 
 dyn_done:
     lw ra, 4(sp); addi sp, sp, 8
+    ret
+
+/* --- Control Center Popover (x=428, y=32, w=196, h=154) --- */
+fb_draw_cc:
+    addi sp, sp, -8; sw ra, 4(sp)
+    li a0, 432; li a1, 36; li a2, 196; li a3, 154; li a4, 14; li a5, 68; call fb_shadow_rect
+    li a0, 428; li a1, 32; li a2, 196; li a3, 154; li a4, 14; li a5, 0xFF1E293B; li a6, 232; li a7, 0xFFFFFFFF
+    call fb_glass_rect
+    li a0, 442; li a1, 44; la a2, s_cc_hdr; li a3, 0xFFE0F2FE; li a4, 1; call fb_puts_aa
+    li a0, 442; li a1, 62; li a2, 168; li a3, 1; li a4, 0xFF475569; call fb_rect_fill
+
+    /* Theme status line */
+    li a0, 442; li a1, 70; la a2, s_cc_th; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+    la t0, theme_id; lw t1, 0(t0)
+    la a2, s_cc_t0
+    li t2, 1; bne t1, t2, 1f; la a2, s_cc_t1; j 2f
+1:  li t2, 2; bne t1, t2, 2f; la a2, s_cc_t2
+2:  li a0, 488; li a1, 70; li a3, 0xFFFDE68A; li a4, 1; call fb_puts_aa
+
+    /* Status lines */
+    li a0, 442; li a1, 88;  la a2, s_cc_wifi; li a3, 0xFF86EFAC; li a4, 1; call fb_puts_aa
+    li a0, 442; li a1, 106; la a2, s_cc_inp;  li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
+    li a0, 442; li a1, 124; la a2, s_cc_dsp;  li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
+
+    /* Clickable quick pills */
+    li a0, 438; li a1, 146; li a2, 86; li a3, 26; li a4, 10; li a5, 0xFF0284C7; li a6, 225; li a7, 0xFFBAE6FD
+    call fb_glass_rect
+    li a0, 448; li a1, 155; la a2, s_cc_b1; li a3, 0xFFFFFFFF; li a4, 1; call fb_puts_aa
+    li a0, 530; li a1, 146; li a2, 84; li a3, 26; li a4, 10; li a5, 0xFF334155; li a6, 225; li a7, 0xFFFFFFFF
+    call fb_glass_rect
+    li a0, 548; li a1, 155; la a2, s_cc_b2; li a3, 0xFFE0F2FE; li a4, 1; call fb_puts_aa
+    lw ra, 4(sp); addi sp, sp, 8
+    ret
+
+/* --- Floating Spotlight Search Overlay (x=140, y=120, w=360, h=156) --- */
+fb_draw_spotlight:
+    addi sp, sp, -28
+    sw ra, 24(sp); sw s0, 20(sp); sw s1, 16(sp); sw s2, 12(sp); sw s3, 8(sp); sw s4, 4(sp)
+
+    /* Frosted modal + drop shadow + title */
+    li a0, 145; li a1, 126; li a2, 360; li a3, 156; li a4, 16; li a5, 80; call fb_shadow_rect
+    li a0, 140; li a1, 120; li a2, 360; li a3, 156; li a4, 16; li a5, 0xFF0F172A; li a6, 236; li a7, 0xFFFFFFFF
+    call fb_glass_rect
+    li a0, 156; li a1, 132; la a2, s_sp_hdr; li a3, 0xFFE0F2FE; li a4, 1; call fb_puts_aa
+    li a0, 396; li a1, 132; la a2, s_sp_esc; li a3, 0xFF94A3B8; li a4, 1; call fb_puts_aa
+
+    /* Search input pill (x=154, y=152, w=332, h=28) */
+    li a0, 154; li a1, 152; li a2, 332; li a3, 28; li a4, 10; li a5, 0xFF1E293B; li a6, 230; li a7, 0xFF7DD3FC
+    call fb_glass_rect
+    li a0, 166; li a1, 162; la a2, s_sp_pmt; li a3, 0xFF38BDF8; li a4, 1; call fb_puts_aa
+    li a0, 180; li a1, 162; la a2, spot_buf; li a3, 0xFFFFFFFF; li a4, 1; call fb_puts_aa
+    /* Cursor directly after spot_buf (measure using fb_char_aa? use len*7 approximation) */
+    la t0, spot_len; lw t1, 0(t0)
+    li t2, 7; mul t1, t1, t2; addi a0, t1, 182
+    li a1, 161; li a2, 6; li a3, 12; li a4, 0xFF38BDF8; call fb_rect_fill
+
+    /* Match across 6 apps (type=0) + 6 files (type=1), show up to 4 matches */
+    li s0, 0                        /* item index 0..11 */
+    li s1, 0                        /* matched row count 0..4 */
+    la s2, spot_items_tbl           /* array of ptrs to label strings */
+    la s3, spot_row_type
+    la s4, spot_row_id
+
+sp_loop:
+    li t0, 12; bge s0, t0, sp_done
+    li t0, 4;  bge s1, t0, sp_done
+    slli t0, s0, 2; add t0, s2, t0; lw a0, 0(t0)
+    la a1, spot_buf
+    addi sp, sp, -4; sw a0, 0(sp)
+    call str_contains_ci
+    lw t6, 0(sp); addi sp, sp, 4
+    beqz a0, sp_next
+
+    /* Compute type (0 if s0<6 else 1) and id (s0 if <6 else s0-6) */
+    li t0, 6
+    blt s0, t0, 1f
+    li t1, 1; sub t2, s0, t0; j 2f
+1:  li t1, 0; mv t2, s0
+2:  slli t3, s1, 2
+    add t4, s3, t3; sw t1, 0(t4)
+    add t4, s4, t3; sw t2, 0(t4)
+
+    /* Row y = 188 + s1*18 */
+    li t3, 18; mul t4, s1, t3; addi t4, t4, 188
+    /* Highlight first matched row (s1 == 0) */
+    bnez s1, sp_no_hl
+    addi sp, sp, -8; sw t4, 4(sp); sw t6, 0(sp)
+    li a0, 154; mv a1, t4; li a2, 332; li a3, 18; li a4, 6; li a5, 0xFF0284C7; li a6, 175; li a7, 0xFFBAE6FD
+    call fb_glass_rect
+    lw t6, 0(sp); lw t4, 4(sp); addi sp, sp, 8
+sp_no_hl:
+    addi t4, t4, 4                  /* text baseline inside row */
+    addi sp, sp, -8; sw t4, 4(sp); sw t6, 0(sp)
+    li t0, 6; blt s0, t0, 3f
+    la a2, s_sp_tf; li a3, 0xFFFDE68A; j 4f
+3:  la a2, s_sp_ta; li a3, 0xFF86EFAC
+4:  li a0, 166; mv a1, t4; li a4, 1; call fb_puts_aa
+    lw t6, 0(sp); lw t4, 4(sp); addi sp, sp, 8
+    li a0, 208; mv a1, t4; mv a2, t6; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
+
+    addi s1, s1, 1
+sp_next:
+    addi s0, s0, 1
+    j sp_loop
+
+sp_done:
+    la t0, spot_row_cnt; sw s1, 0(t0)
+    bnez s1, 9f
+    li a0, 166; li a1, 204; la a2, s_sp_none; li a3, 0xFF94A3B8; li a4, 1; call fb_puts_aa
+9:
+    lw s4, 4(sp); lw s3, 8(sp); lw s2, 12(sp); lw s1, 16(sp); lw s0, 20(sp); lw ra, 24(sp)
+    addi sp, sp, 28
     ret
 
 uart_putc:
@@ -1700,7 +2111,7 @@ uart_puts:
 2:  lw s0, 0(sp); lw ra, 4(sp); addi sp, sp, 8; ret
 
 .section .rodata
-msg_boot:     .asciz "DitOS GFX v0.5.0: multi-app desktop + clickable Dock + live themes + VirtIO-GPU/Input\r\n"
+msg_boot:     .asciz "DitOS GFX v0.7.0: drag windows + Spotlight + Control Center + multi-line Notes\r\n"
 msg_inp_ok:   .asciz "[ok] virtio-input device attached\r\n"
 msg_ok:       .asciz "GPU_READY 640x480 B8G8R8A8 (6-app GUI desktop live)\r\n"
 msg_nogpu:    .asciz "ERR: virtio-gpu-device not found\r\n"
@@ -1712,7 +2123,7 @@ keymap_tbl:
     .byte 'd','f','g','h','j','k','l',';', 39, 96, 0, 92, 'z','x','c','v'
     .byte 'b','n','m',','
 
-s_menu_l:      .asciz "DitOS v0.6.0   Files   Shell   Agent   Settings"
+s_menu_l:      .asciz "DitOS v0.7.0   Files   Shell   Agent   Settings   Find"
 s_menu_r:      .asciz "RV32  640x480  up "
 s_sec_u:       .asciz "s"
 s_dm_0:        .asciz "New File (+VFS)"
@@ -1738,8 +2149,8 @@ s_t4:          .asciz "ok: 266/266 core assertions passed"
 s_t5:          .asciz "ok: 95/95 mobile drivers (380/380)"
 s_t8:          .asciz "ditos> agent sys"
 s_t9:          .asciz "DENY: blocked by kernel risk policy"
-s_t10:         .asciz "Click Dock: F=Files T=Shell A=AI M=Mon"
-s_t11:         .asciz "Cmd: h t a c f m n s g (theme)"
+s_t10:         .asciz "Click Dock | p=Search u=CtrlCtr v=Move"
+s_t11:         .asciz "Cmd: h t a c f m n s g p u v"
 s_prompt:      .asciz "ditos> "
 s_r_hlth:      .asciz ">> [LIVE] HTTP 200 OK (GPU+Input)"
 s_r_read:      .asciz ">> [LIVE] AGENT ALLOW (READ -50)"
@@ -1809,15 +2220,15 @@ s_mn_2:        .asciz "GPU Framebuffer: 1.2 MB B8G8R8A8"
 s_mn_clk:      .asciz "Mouse clicks live: "
 s_mn_3:        .asciz "Zero Linux | Zero libc | RV32IM"
 
-s_nt_hdr:      .asciz "DitOS Notes - Live Text Editor"
-s_nt_sub:      .asciz "Type directly (Shift=UPPER, Backspace, Esc=Shell)"
-s_nt_6:        .asciz "Shortcuts: o=Menu | x=Ctx | z=Max | g=Theme"
-s_nt_ft:       .asciz "Live RAM editor buffer (Esc returns to Shell)"
+s_nt_hdr:      .asciz "DitOS Notes - Multi-Line Editor"
+s_nt_sub:      .asciz "Enter=Newline | Shift=UPPER | Esc=Shell"
+s_nt_6:        .asciz "Shortcuts: p=Search | u=CtrlCtr | v=Move"
+s_nt_ft:       .asciz "Live 160-byte RAM buffer (Esc returns to Shell)"
 
 s_st_hdr:      .asciz "System & Display Settings"
 s_st_1:        .asciz "Display : 640x480 B8G8R8A8_UNORM"
 s_st_2:        .asciz "Input   : VirtIO-Input KB+Tablet"
-s_st_3:        .asciz "Kernel  : DitOS v0.5.0 RV32IM"
+s_st_3:        .asciz "Kernel  : DitOS v0.7.0 RV32IM"
 s_st_th:       .asciz "Theme   : "
 s_th_0:        .asciz "Sunset (Pure-Dit f2)"
 s_th_1:        .asciz "Ocean  (Pure-Dit f3)"
@@ -1836,6 +2247,37 @@ s_btn_s:       .asciz "SAFE"
 s_sp_title:    .asciz "Compositor"
 s_sp_sub:      .asciz "6-App Interactive GUI"
 s_sp_foot:     .asciz "Blur + AA Font + Dock"
+
+/* Control Center strings */
+s_cc_hdr:      .asciz "Control Center"
+s_cc_th:       .asciz "Theme: "
+s_cc_t0:       .asciz "Sunset"
+s_cc_t1:       .asciz "Ocean"
+s_cc_t2:       .asciz "Midnight"
+s_cc_wifi:     .asciz "Wi-Fi: VirtIO Ready"
+s_cc_inp:      .asciz "Input: KB + Tablet"
+s_cc_dsp:      .asciz "Display: 640x480"
+s_cc_b1:       .asciz "Cycle Theme"
+s_cc_b2:       .asciz "Spotlight"
+
+/* Spotlight Search strings & table */
+s_sp_hdr:      .asciz "Spotlight Search"
+s_sp_esc:      .asciz "Enter=Open  Esc"
+s_sp_pmt:      .asciz ">"
+s_sp_ta:       .asciz "[App]"
+s_sp_tf:       .asciz "[File]"
+s_sp_none:     .asciz "No matching apps or files"
+s_sa_0:        .asciz "Shell"
+s_sa_1:        .asciz "Finder"
+s_sa_2:        .asciz "AI Agent"
+s_sa_3:        .asciz "Monitor"
+s_sa_4:        .asciz "Notes"
+s_sa_5:        .asciz "Settings"
+
+.align 4
+spot_items_tbl:
+    .word s_sa_0, s_sa_1, s_sa_2, s_sa_3, s_sa_4, s_sa_5
+    .word s_fn_0, s_fn_1, s_fn_2, s_fn_3, s_fn_4, s_fn_5
 
 s_i1:          .asciz "F"
 s_i2:          .asciz "T"
@@ -1867,10 +2309,22 @@ ctx_x:         .word 0
 ctx_y:         .word 0
 win_hidden:    .word 0
 win_max:       .word 0
+win_x:         .word 0
+win_y:         .word 0
+win_dragging:  .word 0
+drag_dx:       .word 0
+drag_dy:       .word 0
+spot_open:     .word 0
+spot_len:      .word 0
+spot_row_cnt:  .word 0
+spot_row_type: .word 0, 0, 0, 0
+spot_row_id:   .word 0, 0, 0, 0
+cc_open:       .word 0
 note_len:      .word 0
 theme_id:      .word 0
 click_count:   .word 0
 term_len:      .word 0
 term_buf:      .space 32
+spot_buf:      .space 32
 num_buf:       .space 16
-note_buf:      .space 48
+note_buf:      .space 168

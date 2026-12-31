@@ -1,0 +1,27 @@
+# DitOS / src/ui/os_clipboard.dt
+# Pure-Dit no_std bounded global clipboard & undo/redo stack depth tracker
+# Function IDs: f120..f126 (max 4 i32 params each)
+# Uses fixed arena slots at offset 60000 inside initial 65536-slot dit_mem:
+#   [60000]=has_data(0/1), [60001]=cur_id, [60002]=cur_len(0..4096),
+#   [60003]=undo_depth(0..16), [60004]=redo_depth(0..16), [60005]=last_undo_len
+
+# f120: clip_copy(id, len) -> copies item if 0 <= len <= 4096; returns len or -1 on invalid len
+f120 ii>i ~ < 1 #0 #-1 ~ > 1 #4096 #-1 S [ #60000 #1 S [ #60001 0 S [ #60002 1 1
+
+# f121: clip_paste() -> returns copied length if has_data==1, else -1
+f121 >i ~ = ] #60000 #1 ] #60002 #-1
+
+# f122: clip_clear() -> clears global clipboard, returns 0
+f122 >i S [ #60000 #0 S [ #60001 #0 S [ #60002 #0 #0
+
+# f123: clip_has_data() -> returns 1 if clipboard contains data, else 0
+f123 >i ~ ! ] #60000 #0 #1 #0
+
+# f124: clip_undo_push(len) -> pushes undo entry (0 <= len <= 4096, max depth 16), clears redo, returns undo_depth or -1
+f124 i>i ~ < 0 #0 #-1 ~ > 0 #4096 #-1 S L1 + ] #60003 #1 S L1 ~ > 1 #16 #16 1 S [ #60003 1 S [ #60004 #0 S [ #60005 0 1
+
+# f125: clip_undo_pop() -> pops undo onto redo (clamped to 16), returns new undo_depth or -1 if empty
+f125 >i S L0 ] #60003 ~ < 0 #1 #-1 S L0 - 0 #1 S [ #60003 0 S L1 + ] #60004 #1 S L1 ~ > 1 #16 #16 1 S [ #60004 1 0
+
+# f126: clip_redo_pop() -> pops redo onto undo (clamped to 16), returns new redo_depth or -1 if empty
+f126 >i S L0 ] #60004 ~ < 0 #1 #-1 S L0 - 0 #1 S [ #60004 0 S L1 + ] #60003 #1 S L1 ~ > 1 #16 #16 1 S [ #60003 1 0

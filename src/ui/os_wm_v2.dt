@@ -1,0 +1,43 @@
+# DitOS / src/ui/os_wm_v2.dt
+# Pure-Dit no_std window manager v2: multi-window z-order focus stack (4 windows),
+# active Space/virtual desktop (0..3), screen-bound drag clamping, min-size resize clamping,
+# minimize/maximize/restore state transitions, and front-to-back hit-testing.
+# Function IDs: f110..f119 (max 4 i32 params each)
+
+# Layout (48 i32 slots):
+#   [0]=screen_w, [1]=screen_h, [2]=active_space(0..3)
+#   [3..6]=z_order[0..3] (z0=frontmost, z3=backmost)
+#   [7]=reserved
+#   Per window h in 0..3 at base = 8 + h * 10:
+#     [+0]=x, [+1]=y, [+2]=w, [+3]=h, [+4]=state(0=normal,1=min,2=max),
+#     [+5]=space(0..3), [+6]=saved_x, [+7]=saved_y, [+8]=saved_w, [+9]=saved_h
+
+# f110: wm2_new(screen_w, screen_h) -> allocates and zeroes 48-slot WM state
+f110 ii>i S L2 ~ < 0 #1 #1 0 S L3 ~ < 1 #1 #1 1 S L4 H#48 S L5 #0 S W < 5 #48 S [ + 4 5 #0 L5 + 5 #1 S [ 4 2 S [ + 4 #1 3 S [ + 4 #2 #0 S [ + 4 #3 #0 S [ + 4 #4 #1 S [ + 4 #5 #2 S [ + 4 #6 #3 4
+
+# f111: wm2_focus(wm, handle) -> brings window handle (0..3) to z0, returns handle or -1
+f111 ii>i ~ < 1 #0 #-1 ~ > 1 #3 #-1 S L2 ] + 0 #3 S L3 ] + 0 #4 S L4 ] + 0 #5 S L5 ] + 0 #6 ~ = 2 1 1 ~ = 3 1 S [ + 0 #3 1 S [ + 0 #4 2 1 ~ = 4 1 S [ + 0 #3 1 S [ + 0 #4 2 S [ + 0 #5 3 1 ~ = 5 1 S [ + 0 #3 1 S [ + 0 #4 2 S [ + 0 #5 3 S [ + 0 #6 4 1 #-1
+
+# f112: wm2_get_z(wm, rank) -> returns handle at z-order rank (0=front..3=back), or -1
+f112 ii>i ~ < 1 #0 #-1 ~ > 1 #3 #-1 ] + + 0 #3 1
+
+# f113: wm2_set_space(wm, space) -> clamps active Space to 0..3 and returns it
+f113 ii>i S L2 ~ < 1 #0 #0 ~ > 1 #3 #3 1 S [ + 0 #2 2 2
+
+# f114: wm2_set_win_space(wm, handle, space) -> assigns window to Space 0..3, returns space or -1
+f114 iii>i ~ < 1 #0 #-1 ~ > 1 #3 #-1 S L3 ~ < 2 #0 #0 ~ > 2 #3 #3 2 S [ + + + 0 #8 * 1 #10 #5 3 3
+
+# f115: wm2_move(wm, handle, x, y) -> clamps drag position inside [0, screen - size], returns 1 or -1
+f115 iiii>i ~ < 1 #0 #-1 ~ > 1 #3 #-1 S L4 + + 0 #8 * 1 #10 S L5 - ] 0 ] + 4 #2 S L6 - ] + 0 #1 ] + 4 #3 S L5 ~ < 5 #0 #0 5 S L6 ~ < 6 #0 #0 6 S L2 ~ < 2 #0 #0 ~ > 2 5 5 2 S L3 ~ < 3 #0 #0 ~ > 3 6 6 3 S [ 4 2 S [ + 4 #1 3 #1
+
+# f116: wm2_resize(wm, handle, w, h) -> clamps size to [min(120,sw), sw] x [min(80,sh), sh] & keeps on screen
+f116 iiii>i ~ < 1 #0 #-1 ~ > 1 #3 #-1 S L4 + + 0 #8 * 1 #10 S L5 ] 0 S L6 ] + 0 #1 S L7 ~ < 5 #120 5 #120 S L2 ~ < 2 7 7 ~ > 2 5 5 2 S L7 ~ < 6 #80 6 #80 S L3 ~ < 3 7 7 ~ > 3 6 6 3 S [ + 4 #2 2 S [ + 4 #3 3 S L5 - 5 2 S L6 - 6 3 S ~ > ] 4 5 [ 4 5 #0 S ~ > ] + 4 #1 6 [ + 4 #1 6 #0 #1
+
+# f117: wm2_set_state(wm, handle, new_state) -> transitions 0=normal, 1=minimized, 2=maximized; returns state or -1
+f117 iii>i ~ < 1 #0 #-1 ~ > 1 #3 #-1 S L3 + + 0 #8 * 1 #10 S L4 ] + 3 #4 ~ < 2 #0 4 ~ > 2 #2 4 ~ = 2 #2 S ~ ! 4 #2 S [ + 3 #6 ] 3 S [ + 3 #7 ] + 3 #1 S [ + 3 #8 ] + 3 #2 S [ + 3 #9 ] + 3 #3 #0 #0 S [ 3 #0 S [ + 3 #1 #0 S [ + 3 #2 ] 0 S [ + 3 #3 ] + 0 #1 S [ + 3 #4 #2 #2 ~ = 2 #0 S ~ = 4 #2 S [ 3 ] + 3 #6 S [ + 3 #1 ] + 3 #7 S [ + 3 #2 ] + 3 #8 S [ + 3 #3 ] + 3 #9 #0 #0 S [ + 3 #4 #0 #0 S [ + 3 #4 #1 #1
+
+# f118: wm2_hit_test(wm, px, py) -> returns frontmost visible window handle on active space at (px,py), or -1
+f118 iii>i S L3 ] + 0 #2 S L4 #0 S L5 #-1 S W < 4 #4 S S L6 ] + + 0 #3 4 S L7 + + 0 #8 * 6 #10 ~ = 5 #-1 ~ ! ] + 7 #4 #1 ~ = ] + 7 #5 3 ~ > ] + 7 #2 #0 ~ > ] + 7 #3 #0 ~ > + 1 #1 ] 7 ~ < 1 + ] 7 ] + 7 #2 ~ > + 2 #1 ] + 7 #1 ~ < 2 + ] + 7 #1 ] + 7 #3 L5 6 #0 #0 #0 #0 #0 #0 #0 #0 #0 L4 + 4 #1 5
+
+# f119: wm2_get_prop(wm, handle, prop) -> returns window property slot 0..9 or -1 on invalid args
+f119 iii>i ~ < 1 #0 #-1 ~ > 1 #3 #-1 ~ < 2 #0 #-1 ~ > 2 #9 #-1 ] + + + 0 #8 * 1 #10 2
