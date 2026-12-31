@@ -60,6 +60,7 @@
 .equ FB_W,        640
 .equ FB_H,        480
 .equ FB_BYTES,    1228800
+.equ WALL_CACHE,  0x80500000   /* cached rendered wallpaper for instant dirty redraws */
 
 /* VirtIO-GPU 2D commands */
 .equ GPU_CMD_RES_CREATE_2D,  0x0101
@@ -115,6 +116,11 @@ _start:
     la t0, wm2_handle; sw a0, 0(t0)
     li a1, 0; li a2, 384; li a3, 336
     call dit_f116
+    /* Initialize pure-Dit Spotlight recent-launch ring (os_spotlight.dt: dit_f128) */
+    li a0, 6; li a1, 0; li a2, 0; li a3, 0
+    call dit_f128
+    la t0, spot_ring; sw a0, 0(t0)
+    la t0, cached_theme; li t1, -1; sw t1, 0(t0)
 
     /* Probe & init VirtIO-blk v2 disk persistence (graceful fallback if absent) */
     call blk_probe_and_init
@@ -1218,6 +1224,8 @@ tp_spot_exec:
 tp_chk_notes:
     /* 2. If active_app == 4 (Notes editor), handle multi-line typing into note_buf (up to 160 bytes) */
     la t0, active_app; lw t1, 0(t0); li t2, 4; bne t1, t2, tp_shell
+    li t2, 3;  beq a0, t2, tp_note_copy   /* Ctrl+C -> copy note_buf via dit_f120 */
+    li t2, 22; beq a0, t2, tp_note_paste  /* Ctrl+V -> paste clip_buf via dit_f121 */
     li t2, 19; beq a0, t2, tp_note_save   /* Ctrl+S -> save to virtio-blk */
     li t2, 27; beq a0, t2, tp_note_esc
     la t0, note_len; lw t1, 0(t0)
@@ -1232,6 +1240,38 @@ tp_chk_notes:
     la t0, note_save_state; sw zero, 0(t0)
     la t0, dirty_flag; li t1, 1; sw t1, 0(t0)
     j tp_done
+tp_note_copy:
+    addi sp, sp, -4; sw ra, 0(sp)
+    la t0, note_len; lw t1, 0(t0)
+    la t2, note_buf; la t3, clip_buf; li t4, 0
+1:  bge t4, t1, 2f
+    lbu t5, 0(t2); sb t5, 0(t3)
+    addi t2, t2, 1; addi t3, t3, 1; addi t4, t4, 1; j 1b
+2:  sb zero, 0(t3)
+    li a0, 1; mv a1, t1; li a2, 0; li a3, 0
+    call dit_f120                   /* pure-Dit clip_copy(id=1, len) */
+    la t0, clip_len; sw t1, 0(t0)
+    lw ra, 0(sp); addi sp, sp, 4
+    la t0, dirty_flag; li t1, 1; sw t1, 0(t0)
+    ret
+tp_note_paste:
+    addi sp, sp, -4; sw ra, 0(sp)
+    li a0, 0; li a1, 0; li a2, 0; li a3, 0
+    call dit_f121                   /* pure-Dit clip_paste() -> len */
+    blez a0, 3f
+    la t0, note_len; lw t1, 0(t0)
+    la t2, note_buf; add t2, t2, t1
+    la t3, clip_buf; li t4, 0
+1:  bge t4, a0, 2f
+    li t5, 160; bge t1, t5, 2f
+    lbu t6, 0(t3); beqz t6, 2f
+    sb t6, 0(t2); addi t2, t2, 1; addi t3, t3, 1; addi t1, t1, 1; addi t4, t4, 1; j 1b
+2:  sb zero, 0(t2)
+    sw t1, 0(t0)
+    la t0, note_save_state; sw zero, 0(t0)
+    la t0, dirty_flag; li t1, 1; sw t1, 0(t0)
+3:  lw ra, 0(sp); addi sp, sp, 4
+    ret
 tp_note_save:
     addi sp, sp, -4; sw ra, 0(sp)
     call blk_save_state
@@ -1898,10 +1938,13 @@ fb_render_full:
     addi sp, sp, -32
     sw ra, 28(sp); sw s0, 24(sp); sw s1, 20(sp); sw s2, 16(sp); sw s3, 12(sp); sw s10, 8(sp); sw s11, 4(sp)
 
-    /* 1. Vibrant pure-Dit gradient wallpaper (switches live by theme_id) */
+    /* 1. Vibrant pure-Dit gradient wallpaper (cached per theme_id for fast redraws) */
     la t0, theme_id; lw s3, 0(t0)
-    li s2, FB_BASE; li s1, 0
-1:  li t0, FB_H; bge s1, t0, 3f
+    la t0, cached_theme; lw t1, 0(t0)
+    beq s3, t1, wp_blit_cache
+    sw s3, 0(t0)
+    li s2, WALL_CACHE; li s1, 0
+1:  li t0, FB_H; bge s1, t0, wp_blit_cache
     li s0, 0
 2:  li t0, FB_W; bge s0, t0, 4f
     mv a0, s0; mv a1, s1; li a2, FB_W; li a3, FB_H
@@ -1913,7 +1956,10 @@ wp_sun: call dit_f2
 wp_put:
     sw a0, 0(s2); addi s2, s2, 4; addi s0, s0, 1; j 2b
 4:  addi s1, s1, 1; j 1b
-3:
+wp_blit_cache:
+    li t0, WALL_CACHE; li t1, FB_BASE; li t2, 307200
+5:  lw t3, 0(t0); sw t3, 0(t1)
+    addi t0, t0, 4; addi t1, t1, 4; addi t2, t2, -1; bnez t2, 5b
     /* Load live window drag delta: s10 = win_x - 28, s11 = win_y - 48 */
     la t0, win_x; lw s10, 0(t0); addi s10, s10, -28
     la t0, win_y; lw s11, 0(t0); addi s11, s11, -48
@@ -2286,11 +2332,24 @@ app_monitor:
 
 app_notes:
     addi a0, s10, 44; addi a1, s11, 96;  la a2, s_nt_hdr; li a3, 0xFFFDE68A; li a4, 1; call fb_puts_aa
-    /* Sleek "Save" pill button (inner coords x: 334..396, y: 92..114) */
+    /* Sleek Copy / Paste / Save pills */
+    addi a0, s10, 224; addi a1, s11, 92; li a2, 48; li a3, 22; li a4, 8; li a5, 0xFF334155; li a6, 200; li a7, 0xFFFFFFFF
+    call fb_glass_rect
+    addi a0, s10, 234; addi a1, s11, 98; la a2, s_nt_copy; li a3, 0xFFFFFFFF; li a4, 1; call fb_puts_aa
+    addi a0, s10, 278; addi a1, s11, 92; li a2, 50; li a3, 22; li a4, 8; li a5, 0xFF334155; li a6, 200; li a7, 0xFFFFFFFF
+    call fb_glass_rect
+    addi a0, s10, 287; addi a1, s11, 98; la a2, s_nt_paste; li a3, 0xFFFFFFFF; li a4, 1; call fb_puts_aa
     addi a0, s10, 334; addi a1, s11, 92; li a2, 62; li a3, 22; li a4, 8; li a5, 0xFF0284C7; li a6, 200; li a7, 0xFFBAE6FD
     call fb_glass_rect
     addi a0, s10, 349; addi a1, s11, 98; la a2, s_nt_save; li a3, 0xFFFFFFFF; li a4, 1; call fb_puts_aa
     addi a0, s10, 44; addi a1, s11, 118; la a2, s_nt_sub; li a3, 0xFF94A3B8; li a4, 1; call fb_puts_aa
+    /* Live pure-Dit clipboard byte badge (dit_f121) */
+    li a0, 0; li a1, 0; li a2, 0; li a3, 0
+    call dit_f121
+    la a1, num_buf; call fmt_u32
+    addi a0, s10, 314; addi a1, s11, 118; la a2, s_clip_pfx; li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
+    addi a0, s10, 348; addi a1, s11, 118; la a2, num_buf; li a3, 0xFFFFFFFF; li a4, 1; call fb_puts_aa
+    addi a0, s10, 376; addi a1, s11, 118; la a2, s_clip_b; li a3, 0xFF94A3B8; li a4, 1; call fb_puts_aa
     /* Live frosted-glass multi-line text editor buffer card */
     addi a0, s10, 42; addi a1, s11, 138; li a2, 356; li a3, 146; li a4, 12; li a5, 0xFF1E293B; li a6, 185; li a7, 0xFFFFFFFF
     call fb_glass_rect
@@ -2491,7 +2550,7 @@ uart_puts:
 2:  lw s0, 0(sp); lw ra, 4(sp); addi sp, sp, 8; ret
 
 .section .rodata
-msg_boot:      .asciz "DitOS GFX v0.8.0: virtio-blk persistence + pure-Dit WMv2/VFS Trash\r\n"
+msg_boot:      .asciz "DitOS GFX v0.9.0: cached wallpaper + virtio-blk + pure-Dit Clipboard/Spotlight/Trash\r\n"
 msg_inp_ok:    .asciz "[ok] virtio-input device attached\r\n"
 msg_blk_rest:  .asciz "[ok] virtio-blk state restored\r\n"
 msg_blk_fresh: .asciz "[ok] virtio-blk attached (fresh disk)\r\n"
@@ -2506,7 +2565,7 @@ keymap_tbl:
     .byte 'd','f','g','h','j','k','l',';', 39, 96, 0, 92, 'z','x','c','v'
     .byte 'b','n','m',','
 
-s_menu_l:      .asciz "DitOS v0.8.0   Files   Shell   Agent   Settings   Find"
+s_menu_l:      .asciz "DitOS v0.9.0   Files   Shell   Agent   Settings   Find"
 s_menu_r:      .asciz "RV32  640x480  up "
 s_sec_u:       .asciz "s"
 s_dm_0:        .asciz "New File (+VFS)"
@@ -2616,7 +2675,11 @@ s_nt_sv2:      .asciz "Saved in RAM (no disk)"
 s_st_hdr:      .asciz "System & Display Settings"
 s_st_1:        .asciz "Display : 640x480 B8G8R8A8_UNORM"
 s_st_2:        .asciz "Input   : VirtIO-Input KB+Tablet"
-s_st_3:        .asciz "Kernel  : DitOS v0.8.0 RV32IM"
+s_nt_copy:     .asciz "Copy"
+s_nt_paste:    .asciz "Paste"
+s_clip_pfx:    .asciz "Clip: "
+s_clip_b:      .asciz "B"
+s_st_3:        .asciz "Kernel  : DitOS v0.9.0 RV32IM"
 s_st_th:       .asciz "Theme   : "
 s_th_0:        .asciz "Sunset (Pure-Dit f2)"
 s_th_1:        .asciz "Ocean  (Pure-Dit f3)"
@@ -2721,3 +2784,7 @@ term_buf:      .space 32
 spot_buf:      .space 32
 num_buf:       .space 16
 note_buf:      .space 168
+clip_buf:      .space 168
+clip_len:      .word 0
+spot_ring:     .word 0
+cached_theme:  .word 0
