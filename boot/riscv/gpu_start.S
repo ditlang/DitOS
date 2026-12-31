@@ -1069,14 +1069,24 @@ chk_theme_btn:
     j he_done
 
 chk_notes_save:
-    /* 5b. Notes editor "Save" pill (active_app==4, x: 334..396, y: 92..114) */
+    /* 5b. Notes editor "Copy" / "Paste" / "Save" pills (active_app==4, y: 92..114) */
     la t0, active_app; lw t4, 0(t0); li t3, 4; bne t4, t3, chk_file_row
-    li t3, 334; blt t1, t3, he_done
-    li t3, 396; bgt t1, t3, he_done
     li t3, 92;  blt t2, t3, he_done
     li t3, 114; bgt t2, t3, he_done
+    li t3, 224; blt t1, t3, he_done
+    li t3, 272; ble t1, t3, do_note_copy_clk
+    li t3, 278; blt t1, t3, he_done
+    li t3, 328; ble t1, t3, do_note_paste_clk
+    li t3, 334; blt t1, t3, he_done
+    li t3, 396; bgt t1, t3, he_done
     call blk_save_state
     la t0, dirty_flag; li t4, 1; sw t4, 0(t0)
+    j he_done
+do_note_copy_clk:
+    call tp_note_copy
+    j he_done
+do_note_paste_clk:
+    call tp_note_paste
     j he_done
 
 chk_file_row:
@@ -1109,6 +1119,7 @@ finder_del_file:
     la t5, vfs_node_ids; slli t6, t4, 2; add t5, t5, t6; lw a0, 0(t5)
     sw zero, 0(t5)
     blez a0, 2f
+    la t6, trash_last_id; sw a0, 0(t6)
     li a1, 0; li a2, 0; li a3, 0
     call dit_f143
 2:  la t0, user_files; lw t4, 0(t0)
@@ -1119,11 +1130,38 @@ finder_del_file:
     la t0, dirty_flag; li t4, 1; sw t4, 0(t0)
     j he_done
 
+finder_restore_trash:
+    la t0, trash_last_id; lw a0, 0(t0)
+    blez a0, he_done
+    li a1, 0; li a2, 0; li a3, 0
+    call dit_f144                   /* pure-Dit os_vf_restore */
+    bltz a0, he_done
+    la t0, trash_last_id; lw a1, 0(t0); sw zero, 0(t0)
+    la t0, user_files; lw t4, 0(t0)
+    li t3, 3; bge t4, t3, 1f
+    la t5, vfs_node_ids; slli t6, t4, 2; add t5, t5, t6; sw a1, 0(t5)
+    addi t4, t4, 1; sw t4, 0(t0)
+1:  call blk_autosave
+    la t0, dirty_flag; li t4, 1; sw t4, 0(t0)
+    j he_done
+
+finder_empty_trash:
+    li a0, 0; li a1, 0; li a2, 0; li a3, 0
+    call dit_f145                   /* pure-Dit os_vf_empty_trash */
+    la t0, trash_last_id; sw zero, 0(t0)
+    la t0, dirty_flag; li t4, 1; sw t4, 0(t0)
+    j he_done
+
 chk_finder_sb:
-    /* 6c. Left Sidebar Favorites (x: 32..136, y: 112..222) */
-    li t3, 32;  blt t1, t3, chk_finder_list
-    li t3, 136; bgt t1, t3, chk_finder_list
-    li t3, 112; blt t2, t3, he_done
+    /* 6c. Left Sidebar Favorites (x: 32..136, y: 112..222) + Trash (y: 288..314) */
+    li t3, 32;  blt t1, t3, chk_trash_btns
+    li t3, 136; bgt t1, t3, chk_trash_btns
+    li t3, 288; blt t2, t3, 4f
+    li t3, 314; bgt t2, t3, 4f
+    la t0, finder_cat; li t4, 5; sw t4, 0(t0)
+    la t0, dirty_flag; li t4, 1; sw t4, 0(t0)
+    j he_done
+4:  li t3, 112; blt t2, t3, he_done
     li t3, 222; bge t2, t3, he_done
     addi t4, t2, -112
     li t3, 22; divu t4, t4, t3      /* category 0..4 */
@@ -1131,6 +1169,17 @@ chk_finder_sb:
 3:  la t0, finder_cat; sw t4, 0(t0)
     la t0, file_sel; sw zero, 0(t0)
     la t0, dirty_flag; li t4, 1; sw t4, 0(t0)
+    j he_done
+
+chk_trash_btns:
+    /* 6c2. Trash view Restore (152..230, 184..210) & Empty (242..320, 184..210) */
+    la t0, finder_cat; lw t4, 0(t0); li t3, 5; bne t4, t3, chk_finder_list
+    li t3, 184; blt t2, t3, he_done
+    li t3, 210; bgt t2, t3, he_done
+    li t3, 152; blt t1, t3, he_done
+    li t3, 230; ble t1, t3, finder_restore_trash
+    li t3, 242; blt t1, t3, he_done
+    li t3, 320; ble t1, t3, finder_empty_trash
     j he_done
 
 chk_finder_list:
@@ -1351,6 +1400,9 @@ tp_exec:
     li t5, '3'; beq t4, t5, ex_cat_2
     li t5, '4'; beq t4, t5, ex_cat_3
     li t5, '5'; beq t4, t5, ex_cat_4
+    li t5, '6'; beq t4, t5, ex_cat_5
+    li t5, 'r'; beq t4, t5, ex_tr_res
+    li t5, 'e'; beq t4, t5, ex_tr_emp
     li t5, 'o'; beq t4, t5, ex_menu_tog
     li t5, 'x'; beq t4, t5, ex_ctx_tog
     li t5, 'z'; beq t4, t5, ex_max_tog
@@ -1423,6 +1475,7 @@ ex_file_del:
     la t1, vfs_node_ids; slli t2, t5, 2; add t1, t1, t2; lw a0, 0(t1)
     sw zero, 0(t1)
     blez a0, 1f
+    la t6, trash_last_id; sw a0, 0(t6)
     li a1, 0; li a2, 0; li a3, 0
     call dit_f143
 1:  la t0, file_sel; sw zero, 0(t0)
@@ -1438,6 +1491,34 @@ ex_cat_go:
     sw t5, 0(t0)
     la t0, active_app; li t5, 1; sw t5, 0(t0)
     la t0, file_sel; sw zero, 0(t0)
+    j ex_clr_buf
+ex_cat_5:
+    la t0, finder_cat; li t5, 5; sw t5, 0(t0)
+    la t0, active_app; li t5, 1; sw t5, 0(t0)
+    j ex_clr_buf
+ex_tr_res:
+    la t0, trash_last_id; lw a0, 0(t0)
+    blez a0, ex_clr_buf
+    addi sp, sp, -4; sw ra, 0(sp)
+    li a1, 0; li a2, 0; li a3, 0; call dit_f144
+    bltz a0, 2f
+    la t0, trash_last_id; lw a1, 0(t0); sw zero, 0(t0)
+    la t0, user_files; lw t4, 0(t0)
+    li t3, 3; bge t4, t3, 1f
+    la t5, vfs_node_ids; slli t6, t4, 2; add t5, t5, t6; sw a1, 0(t5)
+    addi t4, t4, 1; sw t4, 0(t0)
+1:  call blk_autosave
+    la t0, active_app; li t5, 1; sw t5, 0(t0)
+    la t0, finder_cat; li t5, 5; sw t5, 0(t0)
+2:  lw ra, 0(sp); addi sp, sp, 4
+    j ex_clr_buf
+ex_tr_emp:
+    addi sp, sp, -4; sw ra, 0(sp)
+    li a0, 0; li a1, 0; li a2, 0; li a3, 0; call dit_f145
+    la t0, trash_last_id; sw zero, 0(t0)
+    la t0, active_app; li t5, 1; sw t5, 0(t0)
+    la t0, finder_cat; li t5, 5; sw t5, 0(t0)
+    lw ra, 0(sp); addi sp, sp, 4
     j ex_clr_buf
 ex_menu_tog:
     la t0, menu_open; lw t5, 0(t0); xori t5, t5, 1; sw t5, 0(t0)
@@ -2155,10 +2236,13 @@ app_files:
     addi a0, s10, 137; addi a1, s11, 80; li a2, 1; li a3, 291; li a4, 0xFF334155; call fb_rect_fill
     addi a0, s10, 40; addi a1, s11, 93; la a2, s_sb_hdr; li a3, 0xFF94A3B8; li a4, 1; call fb_puts_aa
 
-    /* Active sidebar highlight pill (finder_cat: 0..4) */
+    /* Active sidebar highlight pill (finder_cat: 0..4, 5=Trash) */
     la t0, finder_cat; lw t1, 0(t0)
-    li t2, 22; mul t1, t1, t2; addi a1, t1, 111; add a1, a1, s11
-    addi a0, s10, 35; li a2, 96; li a3, 20; li a4, 6; li a5, 0xFF334155; li a6, 195; li a7, 0xFF94A3B8
+    li t2, 5; bne t1, t2, 1f
+    addi a1, s11, 289
+    j 2f
+1:  li t2, 22; mul t1, t1, t2; addi a1, t1, 111; add a1, a1, s11
+2:  addi a0, s10, 35; li a2, 96; li a3, 20; li a4, 6; li a5, 0xFF334155; li a6, 195; li a7, 0xFF94A3B8
     call fb_glass_rect
 
     /* Sidebar items with tiny colored Finder dots */
@@ -2197,6 +2281,7 @@ app_files:
     li t2, 2; beq t1, t2, fc_apps
     li t2, 3; beq t1, t2, fc_cfg
     li t2, 4; beq t1, t2, fc_dev
+    li t2, 5; beq t1, t2, fc_trash
 
 fc_all:
     /* Selected row highlight (0..6 max visible in All Files) */
@@ -2274,6 +2359,24 @@ fc_dev:
     addi a0, s10, 154; addi a1, s11, 142; li a2, 3; li a3, 0xFF60A5FA; call fb_circle_aa
     addi a0, s10, 164; addi a1, s11, 138; la a2, s_fn_5; li a3, 0xFFF8FAFC; li a4, 1; call fb_puts_aa
     addi a0, s10, 326; addi a1, s11, 138; la a2, s_fs_5; li a3, 0xFFCBD5E1; li a4, 1; call fb_puts_aa
+    j fc_preview
+
+fc_trash:
+    addi a0, s10, 152; addi a1, s11, 124; la a2, s_tr_hdr; li a3, 0xFFFCA5A5; li a4, 1; call fb_puts_aa
+    li a0, 0; li a1, 0; li a2, 0; li a3, 0
+    call dit_f149
+    la a1, num_buf; call fmt_u32
+    addi a0, s10, 152; addi a1, s11, 148; la a2, s_tr_cnt; li a3, 0xFFE2E8F0; li a4, 1; call fb_puts_aa
+    addi a0, s10, 260; addi a1, s11, 148; la a2, num_buf; li a3, 0xFFFFFFFF; li a4, 1; call fb_puts_aa
+    /* Sleek Restore & Empty Trash frosted pills */
+    addi a0, s10, 152; addi a1, s11, 184; li a2, 78; li a3, 26; li a4, 9; li a5, 0xFF059669; li a6, 215; li a7, 0xFFA7F3D0
+    call fb_glass_rect
+    addi a0, s10, 170; addi a1, s11, 192; la a2, s_tr_res; li a3, 0xFFFFFFFF; li a4, 1; call fb_puts_aa
+    addi a0, s10, 242; addi a1, s11, 184; li a2, 78; li a3, 26; li a4, 9; li a5, 0xFFBE123C; li a6, 215; li a7, 0xFFFECDD3
+    call fb_glass_rect
+    addi a0, s10, 264; addi a1, s11, 192; la a2, s_tr_emp; li a3, 0xFFFFFFFF; li a4, 1; call fb_puts_aa
+    addi a0, s10, 152; addi a1, s11, 224; la a2, s_tr_hint; li a3, 0xFF94A3B8; li a4, 1; call fb_puts_aa
+    j fc_preview
 
 fc_preview:
     /* --- Quick Look Preview Card (bottom-right of Finder) --- */
@@ -2343,10 +2446,12 @@ app_notes:
     call fb_glass_rect
     addi a0, s10, 349; addi a1, s11, 98; la a2, s_nt_save; li a3, 0xFFFFFFFF; li a4, 1; call fb_puts_aa
     addi a0, s10, 44; addi a1, s11, 118; la a2, s_nt_sub; li a3, 0xFF94A3B8; li a4, 1; call fb_puts_aa
-    /* Live pure-Dit clipboard byte badge (dit_f121) */
+    /* Live pure-Dit clipboard byte badge (dit_f121 returns -1 when empty) */
     li a0, 0; li a1, 0; li a2, 0; li a3, 0
     call dit_f121
-    la a1, num_buf; call fmt_u32
+    bgez a0, 1f
+    li a0, 0
+1:  la a1, num_buf; call fmt_u32
     addi a0, s10, 314; addi a1, s11, 118; la a2, s_clip_pfx; li a3, 0xFF7DD3FC; li a4, 1; call fb_puts_aa
     addi a0, s10, 348; addi a1, s11, 118; la a2, num_buf; li a3, 0xFFFFFFFF; li a4, 1; call fb_puts_aa
     addi a0, s10, 376; addi a1, s11, 118; la a2, s_clip_b; li a3, 0xFF94A3B8; li a4, 1; call fb_puts_aa
@@ -2550,7 +2655,7 @@ uart_puts:
 2:  lw s0, 0(sp); lw ra, 4(sp); addi sp, sp, 8; ret
 
 .section .rodata
-msg_boot:      .asciz "DitOS GFX v0.9.0: cached wallpaper + virtio-blk + pure-Dit Clipboard/Spotlight/Trash\r\n"
+msg_boot:      .asciz "DitOS GFX v1.0.0: Finder Trash + Clickable Copy/Paste + Wallpaper Cache + VirtIO-Blk\r\n"
 msg_inp_ok:    .asciz "[ok] virtio-input device attached\r\n"
 msg_blk_rest:  .asciz "[ok] virtio-blk state restored\r\n"
 msg_blk_fresh: .asciz "[ok] virtio-blk attached (fresh disk)\r\n"
@@ -2565,7 +2670,7 @@ keymap_tbl:
     .byte 'd','f','g','h','j','k','l',';', 39, 96, 0, 92, 'z','x','c','v'
     .byte 'b','n','m',','
 
-s_menu_l:      .asciz "DitOS v0.9.0   Files   Shell   Agent   Settings   Find"
+s_menu_l:      .asciz "DitOS v1.0.0   Files   Shell   Agent   Settings   Find"
 s_menu_r:      .asciz "RV32  640x480  up "
 s_sec_u:       .asciz "s"
 s_dm_0:        .asciz "New File (+VFS)"
@@ -2679,7 +2784,12 @@ s_nt_copy:     .asciz "Copy"
 s_nt_paste:    .asciz "Paste"
 s_clip_pfx:    .asciz "Clip: "
 s_clip_b:      .asciz "B"
-s_st_3:        .asciz "Kernel  : DitOS v0.9.0 RV32IM"
+s_tr_hdr:      .asciz "Trash - Soft-Deleted VFS Items"
+s_tr_cnt:      .asciz "Items in Trash:"
+s_tr_res:      .asciz "Restore"
+s_tr_emp:      .asciz "Empty"
+s_tr_hint:     .asciz "Shortcuts: 6=Trash | r=Restore | e=Empty"
+s_st_3:        .asciz "Kernel  : DitOS v1.0.0 RV32IM"
 s_st_th:       .asciz "Theme   : "
 s_th_0:        .asciz "Sunset (Pure-Dit f2)"
 s_th_1:        .asciz "Ocean  (Pure-Dit f3)"
@@ -2788,3 +2898,4 @@ clip_buf:      .space 168
 clip_len:      .word 0
 spot_ring:     .word 0
 cached_theme:  .word 0
+trash_last_id: .word 0
